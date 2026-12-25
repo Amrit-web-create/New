@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
         }, label = "nav") { o ->
             if (o != null) ChatScreen(st, Pc, o) { st.seen[o] = System.currentTimeMillis(); open = null }
             else Box(Modifier.fillMaxSize()) {
-                Crossfade(tab, label = "tab") { t -> if (t == 0) Inbox(st, Pi) { Snd.pop(); open = it } else ProfileScreen(st, Pi) { themes = true } }
+                Crossfade(tab, label = "tab") { t -> if (t == 0) Inbox(st, Pi) { Snd.pop(); open = it } else ProfileScreen(st, Pi) { toggleDark(it) } }
                 Box(Modifier.align(Alignment.BottomCenter)) { NavBar(tab, Pi, st) { tab = it } }
             }
         }

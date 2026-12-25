@@ -2,6 +2,7 @@
 package com.amrit.uichat
 
 import android.content.Context
+import androidx.compose.ui.input.nestedscroll.*
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -70,7 +71,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 
-@Composable fun ProfileScreen(st: Store, P: Pal, themes: () -> Unit) {
+@Composable fun ProfileScreen(st: Store, P: Pal, toggle: (Offset) -> Unit) {
+    var big by remember { mutableStateOf(false) }; var sets by remember { mutableStateOf(false) }
+    val pull = remember { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (available.y < -8f) big = false; return Offset.Zero }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (available.y > 8f) big = true; return Offset.Zero }
+    } }
     val ctx = LocalContext.current; var edit by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u: Uri? ->
         if (u != null) { val f = File(ctx.filesDir, "me${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; st.ava["me"] = f.path; st.save() }
@@ -81,19 +87,24 @@ import androidx.compose.foundation.verticalScroll
         if (u != null) { val f = File(ctx.filesDir, "post${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; st.posts.add("$pkind:${f.path}"); st.save() }
     }
     Box(Modifier.fillMaxSize().background(P.a)) {
-        Backdrop(if (st.dark) R.drawable.w_wa_dark else R.drawable.w_cream, if (st.dark) .4f else .9f, Modifier.fillMaxSize())
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
-            Box(Modifier.fillMaxWidth().height(400.dp).pop()) {
-                Ava(st, P, "me", 400.dp, RectangleShape, 700.dp)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.7f)), 500f)))
-                Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                    if (edit) BasicTextField(st.meName, { st.meName = it; st.save() }, textStyle = TextStyle(color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(Color.White))
-                    else Wave(st.meName, Color.White, 30)
-                    Text("online", color = Color.White.copy(.75f))
+        Column(Modifier.fillMaxSize().nestedScroll(pull).verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val sp = spring<Dp>(.8f, 300f)
+                val h by animateDpAsState(if (big) 400.dp else 120.dp, sp, label = "h")
+                val w by animateDpAsState(if (big) maxWidth else 120.dp, sp, label = "w")
+                val top by animateDpAsState(if (big) 0.dp else 56.dp, sp, label = "t")
+                val r by animateDpAsState(if (big) 0.dp else 60.dp, sp, label = "r")
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(top.coerceAtLeast(0.dp)))
+                    Box(Modifier.clickable { big = !big }) { Ava(st, P, "me", h, RoundedCornerShape(r.coerceAtLeast(0.dp)), w) }
+                    Spacer(Modifier.height(10.dp))
+                    if (edit) BasicTextField(st.meName, { st.meName = it; st.save() }, textStyle = TextStyle(color = P.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(P.acc))
+                    else Text(st.meName, color = P.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("online", color = P.ink.copy(.55f))
                 }
             }
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { Snd.pop(); pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }, tri(Icons.Default.AddAPhoto, "Add Post") { Snd.pop(); showPost = true }, tri(Icons.Default.Settings, "Settings") { Snd.pop(); themes() }).forEachIndexed { i, t ->
+                listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { Snd.pop(); pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }, tri(Icons.Default.AddAPhoto, "Add Post") { Snd.pop(); showPost = true }, tri(Icons.Default.Settings, "Settings") { Snd.pop(); sets = !sets; big = false }).forEachIndexed { i, t ->
                     Column(Modifier.weight(1f).pop(i + 1).glass(P, 20.dp).clickable { t.third() }.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(t.first, null, tint = P.ink); Text(t.second, color = P.ink, fontSize = 13.sp)
                     }
@@ -106,9 +117,10 @@ import androidx.compose.foundation.verticalScroll
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { st.posts.forEach { pst ->
                     val kind = pst.substringBefore(":"); val path = pst.substringAfter(":")
                     val b = remember(path) { if (kind != "i") null else runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
-                    Box(Modifier.size(100.dp).clip(RoundedCornerShape(14.dp)).background(P.ink.copy(.08f)), Alignment.Center) {
+                    Box(Modifier.size(110.dp).clip(RoundedCornerShape(14.dp)).background(P.ink.copy(.08f)), Alignment.Center) {
                         if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Default.PlayArrow, null, tint = P.ink, modifier = Modifier.size(36.dp)) } } }
             }
+            AnimatedVisibility(sets) { Box(Modifier.padding(top = 12.dp)) { SettingsScreen(st, toggle, {}, true) } }
         }
         if (showPost) AlertDialog({ showPost = false }, confirmButton = {}, containerColor = P.a, title = { Text("Create post", color = P.ink) }, text = { Column {
             TextButton({ pkind = "i"; showPost = false; postPick.launch("image/*") }) { Text("Photo", color = P.acc, fontSize = 17.sp) }

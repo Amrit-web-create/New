@@ -2,6 +2,9 @@
 package com.amrit.uichat
 
 import android.content.Context
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -103,8 +106,8 @@ val RED = Color(0xFFFF4D4D)
     val emo = emojiOnly(m); val bare = (m.kind == "i" || m.kind == "g" || m.kind == "l" || emo) && !m.unsent
     Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f); transformOrigin = TransformOrigin(if (m.mine) 1f else 0f, 1f) },
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 6.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 6.dp))
-            .background(if (bare) Color.Transparent else if (m.mine) P.me else P.them.copy(.9f)).combinedClickable(onClick = onTap, onLongClick = onLong).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
+        Column(Modifier.widthIn(max = 290.dp).shadow(if (bare) 0.dp else 2.dp, RoundedCornerShape(Cfg.co.dp)).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 6.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 6.dp))
+            .background(if (bare) Color.Transparent else if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White).combinedClickable(onClick = onTap, onLongClick = onLong).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
             if (u > .5f) Text("This message was unsent", color = fg.copy(.6f), fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.graphicsLayer { alpha = (u - .5f) * 2 })
             else Column(Modifier.blur((u * 16).dp).graphicsLayer { alpha = 1 - u * 2 }) {
                 if (m.fwd) Text("Forwarded", color = fg.copy(.6f), fontSize = 11.sp, fontStyle = FontStyle.Italic)
@@ -115,7 +118,7 @@ val RED = Color(0xFFFF4D4D)
                     }
                 }
                 when (m.kind) {
-                    "t" -> if (emo) Box { Text(m.text, fontSize = 58.sp, modifier = Modifier.padding(bottom = 22.dp)); Box(Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } else Row(verticalAlignment = Alignment.Bottom) { Text(m.text, color = fg, fontSize = Cfg.ts.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
+                    "t" -> if (emo) Box { Text(m.text, fontSize = emoSize(m.text), modifier = Modifier.padding(bottom = 22.dp)); Box(Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } else Row(verticalAlignment = Alignment.Bottom) { Text(m.text, color = fg, fontSize = Cfg.ts.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
                     else -> {
                         when (m.kind) {
                             "i" -> { val b = remember(m.text) { runCatching { BitmapFactory.decodeFile(m.text, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
@@ -146,7 +149,7 @@ val RED = Color(0xFFFF4D4D)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable fun ChatScreen(st: Store, P: Pal, n: String, back: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val ls = rememberLazyListState(); val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val ls = rememberLazyListState(); val clip = LocalClipboardManager.current; val hap = LocalHapticFeedback.current
     val msgs = st.chats[n]!!
     var input by remember { mutableStateOf("") }; var replyTo by remember { mutableStateOf<Msg?>(null) }; var editing by remember { mutableStateOf<Msg?>(null) }
     var menu by remember { mutableStateOf<Msg?>(null) }; var fwd by remember { mutableStateOf<List<Msg>?>(null) }
@@ -172,9 +175,9 @@ val RED = Color(0xFFFF4D4D)
                 if (pk == "a") { st.ava[n] = f.path; st.save() } else { add("i", f.path); Snd.send() } }
         }
     }
-    val multi = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { us: List<Uri> ->
+    fun addImgs(us: List<Uri>) {
         val ps = us.map { u -> val f = File(ctx.filesDir, "img${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; f.path }
-        if (ps.size == 1) add("i", ps[0]) else if (ps.size > 1) add("g", ps.joinToString("|")); if (ps.isNotEmpty()) Snd.send()
+        if (ps.size == 1) add("i", ps[0]) else if (ps.size > 1) add("g", ps.joinToString("|")); attach = false; if (ps.isNotEmpty()) Snd.send()
     }
     val cam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { b: android.graphics.Bitmap? ->
         if (b != null) { val f = File(ctx.filesDir, "cam${System.nanoTime()}"); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }; add("i", f.path); Snd.send() }
@@ -222,8 +225,9 @@ val RED = Color(0xFFFF4D4D)
                             Box(Modifier.padding(start = 10.dp).size(24.dp).clip(CircleShape).border(2.dp, P.ink.copy(.6f), CircleShape).background(if (on) P.acc else Color.Transparent), Alignment.Center) {
                                 if (on) Icon(Icons.Default.Check, null, tint = P.a, modifier = Modifier.size(16.dp)) }
                         }
-                        Box(Modifier.weight(1f).padding(horizontal = 12.dp).onGloballyPositioned { pos[m.id] = it.positionInRoot().y + it.size.height }) {
-                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { Snd.pop(); if (!on) sel.add(m.id) }) { l, i -> if (selMode) toggle() else viewer = l to i }
+                        var dx by remember { mutableStateOf(0f) }; val sx by animateFloatAsState(dx, spring(.6f, 600f), label = "sx")
+                        Box(Modifier.weight(1f).graphicsLayer { translationX = sx }.pointerInput(m.id) { detectHorizontalDragGestures(onDragEnd = { if (dx < -90f) { replyTo = m; editing = null; hap.performHapticFeedback(HapticFeedbackType.LongPress) }; dx = 0f }, onDragCancel = { dx = 0f }) { _, a -> dx = (dx + a).coerceIn(-140f, 0f) } }.padding(horizontal = 12.dp).onGloballyPositioned { pos[m.id] = it.positionInRoot().y + it.size.height }) {
+                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { hap.performHapticFeedback(HapticFeedbackType.LongPress); if (!on) sel.add(m.id) }) { l, i -> if (selMode) toggle() else viewer = l to i }
                         }
                     }
                 }
@@ -232,27 +236,8 @@ val RED = Color(0xFFFF4D4D)
                     repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
                         Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
             }
-            AnimatedVisibility(attach && !selMode, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(P.a.copy(.97f)).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(28.dp)).padding(10.dp)) {
-                    AnimatedContent(atab, label = "at") { t ->
-                        Column {
-                            when (t) {
-                                0 -> SheetRow(Icons.Default.Image, "Gallery", "Send a photo from your gallery", P) { attach = false; pk = "i"; multi.launch("image/*") }
-                                1 -> SheetRow(Icons.Default.AttachFile, "Files", "Browse your file system", P) { attach = false; pk = "f"; picker.launch("*/*") }
-                                2 -> SheetRow(Icons.Default.PhotoCamera, "Camera", "Take a photo and send it", P) { attach = false; cam.launch(null) }
-                                else -> { SheetRow(Icons.Default.LocationOn, "Send my location", "Share where you are right now", P) { attach = false; locGo() }
-                                    SheetRow(Icons.Default.MyLocation, "Share live location", "Receiver can open the full map", P) { attach = false; locGo() } }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(CircleShape).background(P.ink.copy(.06f)).padding(4.dp)) {
-                        listOf(Icons.Default.Image to "Gallery", Icons.Default.AttachFile to "File", Icons.Default.PhotoCamera to "Camera", Icons.Default.LocationOn to "Location").forEachIndexed { i, t ->
-                            Column(Modifier.weight(1f).clip(CircleShape).background(if (atab == i) P.a else Color.Transparent).clickable { Snd.pop(); atab = i }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(t.first, null, tint = if (atab == i) P.acc else P.ink.copy(.6f)); Text(t.second, fontSize = 11.sp, color = if (atab == i) P.acc else P.ink.copy(.6f)) }
-                        }
-                    }
-                }
-            }
+            if (attach) AttachSheet(P, { attach = false }, { addImgs(it) }, { attach = false; cam.launch(null) }, { attach = false; pk = "f"; picker.launch("*/*") }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
+            if (ls.canScrollForward) Box(Modifier.align(Alignment.End).padding(end = 14.dp).size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(P.a).clickable { scope.launch { ls.animateScrollToItem(msgs.size) } }, Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = P.ink) }
             if (selMode) Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sel.size == 1) Row(Modifier.weight(1f).glass(P, 30.dp).clickable { replyTo = msgs.find { it.id == sel[0] }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Text("Reply  ", color = P.ink); Icon(Icons.Default.Reply, null, tint = P.ink) }
                 Row(Modifier.weight(1f).glass(P, 30.dp).clickable { fwd = msgs.filter { it.id in sel }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Icon(Icons.Default.Forward, null, tint = P.ink); Text("  Forward", color = P.ink) }
@@ -265,13 +250,13 @@ val RED = Color(0xFFFF4D4D)
                     Text(if (vmode) "Hold to record video. Tap to switch to audio." else "Hold to record audio. Tap to switch to video.", color = P.ink, fontSize = 13.sp,
                         modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
                 Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.weight(1f).glass(P, 28.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).shadow(3.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(if (st.dark) P.a.copy(.92f) else Color.White.copy(.88f)).border(1.dp, Color.White.copy(if (st.dark) .1f else .9f), RoundedCornerShape(26.dp)).animateContentSize(spring(.8f, 500f)).padding(2.dp), verticalAlignment = Alignment.Bottom) {
                         val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
                         IconButton({ emoji = !emoji; attach = false; Snd.pop(); if (emoji) kb?.hide() else kb?.show() }) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
-                        BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), cursorBrush = SolidColor(P.acc),
+                        BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 17.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
                             decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f)); f() })
                         val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
-                        IconButton({ attach = !attach; emoji = false; kb?.hide() }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) }
+                        AnimatedVisibility(input.isEmpty(), enter = scaleIn() + expandHorizontally(), exit = scaleOut() + shrinkHorizontally()) { IconButton({ attach = !attach; emoji = false; kb?.hide() }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) } }
                     }
                     Box(Modifier.size(52.dp).clip(CircleShape).background(P.acc).combinedClickable(onClick = { if (input.isNotBlank()) send() else { vmode = !vmode; hint = true; Snd.pop() } },
                         onLongClick = { if (input.isBlank()) { add("f", if (vmode) "Video message · 0:05" else "Voice message · 0:05"); Snd.send() } }), Alignment.Center) {
@@ -282,7 +267,7 @@ val RED = Color(0xFFFF4D4D)
                 }
             }
             AnimatedVisibility(emoji && !selMode, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                val em = listOf("😂","😘","❤","😍","😊","😁","👍","😭","☺","😔","😄","💋","😒","😳","😜","🙈","😉","😃","😢","😝","😡","😱","😏","😞","😅","😚","🙉","😀","😌","😆","😋","👌","😤","😐","👎","💀","🤖","😮","😪","🎃","🥹","🙁","🧑‍🍳","📒","😴","🥰","😎","🤔","🙏","💪","🔥","👏","🎉","✨","🌹","🌙","⭐","🍕","☕","🎂","🎁","📞","🤣","😇","🥳","😬").chunked(8)
+                val em = listOf("😂","😘","❤","😍","😊","😁","👍","😭","☺","😔","😄","💋","😒","😳","😜","🙈","😉","😃","😢","😝","😡","😱","😏","😞","😅","😚","🙉","😀","😌","😆","😋","👌","😤","😐","👎","💀","🤖","😮","😪","🎃","🥹","🙁","🧑‍🍳","📒","😴","🥰","😎","🤔","🙏","💪","🔥","👏","🎉","✨","🌹","🌙","⭐","🍕","☕","🎂","🎁","📞","🤣","😇","🥳","😬").plus(listOf(0x1F600..0x1F64F, 0x1F400..0x1F43F, 0x1F345..0x1F37F, 0x1F440..0x1F450, 0x1F493..0x1F49F).flatMap { r -> r.map { String(Character.toChars(it)) } }).distinct().chunked(8)
                 Column(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(24.dp, 24.dp, 0.dp, 0.dp)).background(P.a.copy(.97f)).padding(top = 12.dp)) {
                     Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(CircleShape).background(P.ink.copy(.07f)).padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Search, null, tint = P.ink.copy(.5f)); Spacer(Modifier.width(10.dp)); Text("Search", color = P.ink.copy(.45f)) }
@@ -351,8 +336,14 @@ val RED = Color(0xFFFF4D4D)
     }
 }
 
-fun emojiOnly(m: Msg) = m.kind == "t" && m.text.isNotBlank() && m.text.trim().length <= 16 &&
+fun emojiOnly(m: Msg) = m.kind == "t" && m.text.isNotBlank() && m.text.trim().length <= 40 &&
     m.text.trim().codePoints().allMatch { it >= 0x1F000 || it in 0x2600..0x27BF || it == 0x200D || it == 0xFE0F || it in 0x2B00..0x2BFF }
+
+fun emoSize(t: String): TextUnit {
+    val b = java.text.BreakIterator.getCharacterInstance(); b.setText(t.trim()); var n = 0
+    while (b.next() != java.text.BreakIterator.DONE) n++
+    return when (n) { 1 -> 96.sp; 2 -> 64.sp; 3 -> 50.sp; else -> 38.sp }
+}
 
 @Composable fun SheetRow(ic: ImageVector, t: String, s: String, P: Pal, go: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { Snd.pop(); go() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

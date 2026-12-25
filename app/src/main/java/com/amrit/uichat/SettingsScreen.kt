@@ -85,7 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable fun ARow(ic: ImageVector, t: String, blue: Color, go: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { Snd.pop(); go() }.padding(20.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) { Icon(ic, null, tint = blue); Spacer(Modifier.width(22.dp)); Text(t, color = blue, fontSize = 18.sp) }
 
-@Composable fun SettingsScreen(st: Store, toggle: (Offset) -> Unit, close: () -> Unit) {
+@Composable fun SettingsScreen(st: Store, toggle: (Offset) -> Unit, close: () -> Unit, inline: Boolean = false) {
     val d = st.dark; val bg = if (d) c(0x0F0F10) else c(0xF1F2F5); val card = if (d) c(0x1C1C1E) else Color.White
     val blue = if (d) c(0x5EB5F7) else c(0x3390EC); val ink = if (d) Color.White else Color.Black
     val ct = curCT(st); val Pc = cpal(ct, d); val ctx = LocalContext.current
@@ -96,9 +96,9 @@ import androidx.compose.ui.text.style.TextAlign
         if (u != null) { val f = File(ctx.filesDir, "wp${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; customs.add(f.path); st.setSel("f:${f.path}") }
     }
     fun keyOf(i: Int) = if (i < list.size) "r:$i" else "f:${customs[i - list.size]}"
-    Box(Modifier.fillMaxSize().background(bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(14.dp, 0.dp, 14.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize().background(bg)) {
+        Column((if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())).padding(14.dp, 0.dp, 14.dp, if (inline) 0.dp else 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!inline) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(CircleShape).background(card).clickable { close() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = ink) }
                 Text("Chat Settings", Modifier.weight(1f), color = ink, fontSize = 20.sp, textAlign = TextAlign.Center)
                 Box(Modifier.size(46.dp).clip(CircleShape).background(card), Alignment.Center) { Icon(Icons.Default.MoreVert, null, tint = ink) }

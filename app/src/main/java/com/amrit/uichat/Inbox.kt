@@ -91,7 +91,7 @@ import androidx.compose.foundation.verticalScroll
     var prev by remember { mutableStateOf<String?>(null) }; var q by remember { mutableStateOf("") }
     val order = names.filter { (st.nick[it] ?: it).contains(q, true) }.sortedByDescending { st.chats[it]!!.lastOrNull()?.ts ?: 0 }
     Box(Modifier.fillMaxSize().background(P.a)) {
-        Backdrop(if (st.dark) R.drawable.w_wa_dark else R.drawable.w_cream, if (st.dark) .4f else .6f, Modifier.fillMaxSize())
+        Doodles(P.ink.copy(.09f))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
             item {
                 Column(Modifier.background(P.a).statusBarsPadding().padding(22.dp, 22.dp, 22.dp, 14.dp)) {
