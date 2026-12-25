@@ -130,13 +130,16 @@ import androidx.compose.foundation.verticalScroll
 }
 
 @Composable fun NavBar(tab: Int, P: Pal, st: Store, set: (Int) -> Unit) {
-    Row(Modifier.navigationBarsPadding().padding(bottom = 18.dp).glass(P, 40.dp).padding(8.dp).animateContentSize(spring(.7f)), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Chats", "Profile").forEachIndexed { i, t ->
-            val on = tab == i
-            Row(Modifier.clip(CircleShape).background(if (on) P.ink.copy(.18f) else Color.Transparent).clickable { Snd.pop(); set(i) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (i == 0) Icon(Icons.Default.Chat, null, tint = P.ink, modifier = Modifier.size(26.dp)) else Ava(st, P, "me", 28.dp)
-                AnimatedVisibility(on) { Text(t, color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp)) }
+    val x by animateDpAsState(120.dp * tab, spring(.72f, 380f), label = "nav")
+    Box(Modifier.navigationBarsPadding().padding(bottom = 16.dp).frost(st.dark, P, CircleShape).padding(6.dp)) {
+        Box(Modifier.offset(x = x).size(120.dp, 58.dp).clip(CircleShape).background(P.acc.copy(.16f)))
+        Row { listOf("Chats", "Profile").forEachIndexed { i, t ->
+            val col = if (tab == i) P.acc else P.ink.copy(.7f)
+            val z by animateFloatAsState(if (tab == i) 1.12f else 1f, spring(.45f, 500f), label = "z")
+            Column(Modifier.size(120.dp, 58.dp).clip(CircleShape).clickable { Snd.pop(); set(i) }, Arrangement.Center, Alignment.CenterHorizontally) {
+                Box(Modifier.scale(z)) { if (i == 0) Icon(Icons.Default.Chat, null, tint = col, modifier = Modifier.size(28.dp)) else Ava(st, P, "me", 28.dp) }
+                Text(t, color = col, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-        }
+        } }
     }
 }

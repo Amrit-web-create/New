@@ -73,7 +73,7 @@ import androidx.compose.foundation.verticalScroll
 
 @Composable fun ProfileScreen(st: Store, P: Pal, toggle: (Offset) -> Unit) {
     val ctx = LocalContext.current; var edit by remember { mutableStateOf(false) }
-    var big by remember { mutableStateOf(false) }; var sets by remember { mutableStateOf(false) }; var showPost by remember { mutableStateOf(false) }; var pkind by remember { mutableStateOf("i") }
+    var big by remember { mutableStateOf(false) }; var showPost by remember { mutableStateOf(false) }; var pkind by remember { mutableStateOf("i") }
     fun copy(u: Uri, tag: String): String { val f = File(ctx.filesDir, "$tag${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; return f.path }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u: Uri? -> if (u != null) { st.ava["me"] = copy(u, "me"); st.save() } }
     val postPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u: Uri? -> if (u != null) { st.posts.add("$pkind:${copy(u, "post")}"); st.save() } }
@@ -101,7 +101,7 @@ import androidx.compose.foundation.verticalScroll
                         Text("online", color = ink.copy(.65f), fontSize = 13.sp)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }, tri(Icons.Default.Settings, "Settings") { sets = !sets; big = false }).forEach { t ->
+                            listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }).forEach { t ->
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (big) Color.Black.copy(.35f) else card).clickable { Snd.pop(); t.third() }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(t.first, null, tint = ink); Text(t.second, color = ink, fontSize = 12.sp)
                                 }
@@ -110,12 +110,13 @@ import androidx.compose.foundation.verticalScroll
                     }
                 }
             }
-            AnimatedVisibility(sets) { SettingsScreen(st, toggle, true) {} }
             Column(Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card).animateContentSize()) {
                 Column(Modifier.padding(18.dp, 12.dp)) { BasicTextField(st.meBio, { st.meBio = it; st.save() }, textStyle = TextStyle(color = P.ink, fontSize = 16.sp), enabled = edit, cursorBrush = SolidColor(P.acc)); Text("Bio", color = P.ink.copy(.5f), fontSize = 13.sp) }
                 Box(Modifier.padding(start = 18.dp).fillMaxWidth().height(1.dp).background(P.ink.copy(.08f)))
                 Column(Modifier.padding(18.dp, 12.dp)) { BasicTextField(st.meUser, { st.meUser = it; st.save() }, textStyle = TextStyle(color = P.ink, fontSize = 16.sp), enabled = edit, cursorBrush = SolidColor(P.acc)); Text("Username", color = P.ink.copy(.5f), fontSize = 13.sp) }
             }
+            SettingsScreen(st, toggle, true) {}
+            Spacer(Modifier.height(12.dp))
             Text("Posts", color = P.acc, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).background(P.acc.copy(.12f), CircleShape).padding(18.dp, 6.dp))
             Spacer(Modifier.height(10.dp))
             st.posts.toList().chunked(3).forEach { row -> Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

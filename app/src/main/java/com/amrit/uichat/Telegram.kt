@@ -9,6 +9,8 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.*
@@ -29,8 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun AttachSheet(P: Pal, close: () -> Unit, images: (List<Uri>) -> Unit, camera: () -> Unit, file: () -> Unit, location: (Double, Double) -> Unit) {
+@Composable fun AttachSheet(P: Pal, close: () -> Unit, images: (List<Uri>, String) -> Unit, camera: () -> Unit, file: () -> Unit, location: (Double, Double) -> Unit) {
     val ctx = LocalContext.current
+    var cap by remember { mutableStateOf("") }; var emo by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(0) }
     var pics by remember { mutableStateOf(listOf<Uri>()) }
     val sel = remember { mutableStateListOf<Uri>() }
@@ -50,7 +53,7 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(Unit) { askPics.launch(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE) }
     LaunchedEffect(tab) { if (tab == 2) askLoc.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = P.a) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(.7f)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(.92f)) {
             when (tab) {
                 0 -> LazyVerticalGrid(GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 100.dp)) {
                     item { Box(Modifier.aspectRatio(1f).background(Color.Black).clickable { camera() }, Alignment.Center) { Icon(Icons.Default.PhotoCamera, null, tint = Color.White) } }
@@ -74,9 +77,21 @@ import kotlinx.coroutines.withContext
                     }
                 }
             }
-            Column(Modifier.align(Alignment.BottomCenter).padding(12.dp), horizontalAlignment = Alignment.End) {
-                if (sel.isNotEmpty()) FloatingActionButton({ images(sel.toList()) }, containerColor = P.acc) { Icon(Icons.Default.Send, null, tint = Color.White) }
-                Row(Modifier.padding(top = 8.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(P.a.copy(.95f)).padding(4.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).imePadding().padding(10.dp), horizontalAlignment = Alignment.End) {
+                if (sel.isNotEmpty()) {
+                    if (emo) Row(Modifier.padding(bottom = 6.dp).clip(CircleShape).background(P.a).horizontalScroll(rememberScrollState()).padding(6.dp)) {
+                        listOf("😂", "😘", "❤️", "😍", "😊", "👍", "🔥", "🎉", "🥰", "😎", "🙏", "✨").forEach { e -> Text(e, fontSize = 30.sp, modifier = Modifier.clickable { cap += e }.padding(5.dp)) } }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Row(Modifier.weight(1f).shadow(4.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(P.a).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton({ emo = !emo }) { Icon(Icons.Default.EmojiEmotions, null, tint = P.ink.copy(.7f), modifier = Modifier.size(28.dp)) }
+                            BasicTextField(cap, { cap = it }, Modifier.weight(1f).padding(vertical = 12.dp), textStyle = TextStyle(color = P.ink, fontSize = 20.sp), maxLines = 4, cursorBrush = SolidColor(P.acc),
+                                decorationBox = { f -> if (cap.isEmpty()) Text("Add a caption...", color = P.ink.copy(.45f), fontSize = 20.sp); f() })
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        BadgedBox({ Badge { Text("${sel.size}") } }) { Box(Modifier.size(56.dp).clip(CircleShape).background(P.acc).clickable { images(sel.toList(), cap) }, Alignment.Center) { Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(28.dp)) } }
+                    }
+                }
+                if (sel.isEmpty()) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(P.a.copy(.95f)).padding(4.dp)) {
                     listOf(Icons.Default.Image to "Gallery", Icons.Default.InsertDriveFile to "File", Icons.Default.LocationOn to "Location").forEachIndexed { i, t ->
                         val col = if (tab == i) P.acc else P.ink.copy(.7f)
                         Column(Modifier.clip(CircleShape).background(if (tab == i) P.acc.copy(.12f) else Color.Transparent).clickable { tab = i }.padding(28.dp, 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {

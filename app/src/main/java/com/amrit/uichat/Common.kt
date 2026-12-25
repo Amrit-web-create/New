@@ -234,7 +234,7 @@ fun openUrl(ctx: Context, u: String) { runCatching { ctx.startActivity(Intent(In
             setTileSource(TileSourceFactory.MAPNIK); setMultiTouchControls(interactive)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(zoom); val g = GeoPoint(lat, lon); controller.setCenter(g)
-            overlays.add(Marker(this).apply { position = g; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
+            overlays.add(Marker(this).apply { position = g; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM); icon = ContextCompat.getDrawable(ctx, R.drawable.pin) })
             if (!interactive) setOnTouchListener { _, _ -> true }
         }
     }, modifier = m)

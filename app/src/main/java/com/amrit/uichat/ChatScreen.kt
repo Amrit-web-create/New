@@ -2,6 +2,7 @@
 package com.amrit.uichat
 
 import android.content.Context
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,7 +91,7 @@ val RED = Color(0xFFFF4D4D)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, onDouble: () -> Unit = {}, onQuote: (Long) -> Unit = {}, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
+@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, who: String = "Reply", onDouble: () -> Unit = {}, onQuote: (Long) -> Unit = {}, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
     if (m.kind == "c") {
         Box(Modifier.fillMaxWidth().pop().combinedClickable(onClick = onTap, onLongClick = onLong), Alignment.Center) {
             Row(Modifier.clip(CircleShape).background(RED.copy(.16f)).border(1.dp, RED.copy(.5f), CircleShape).padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,11 +115,11 @@ val RED = Color(0xFFFF4D4D)
                 all.find { it.id == m.reply && m.reply != 0L }?.let { r ->
                     Row(Modifier.padding(bottom = 4.dp).height(IntrinsicSize.Min).clickable { onQuote(r.id) }) {
                         Box(Modifier.width(3.dp).fillMaxHeight().background(P.acc)); Spacer(Modifier.width(6.dp))
-                        Text(if (r.unsent) "unsent" else if (r.kind == "t") r.text else "Attachment", color = fg.copy(.7f), fontSize = 12.sp, maxLines = 1)
+                        Column(Modifier.background(P.acc.copy(.12f)).padding(8.dp, 3.dp)) { Text(if (r.mine) "You" else who, color = fg, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(if (r.unsent) "unsent" else if (r.kind == "t") r.text else "Attachment", color = fg.copy(.8f), fontSize = 14.sp, maxLines = 1) }
                     }
                 }
                 when (m.kind) {
-                    "t" -> if (emo) Box { Text(m.text, fontSize = emoSize(m.text), modifier = Modifier.padding(bottom = 22.dp)); Box(Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } else Row(verticalAlignment = Alignment.Bottom) { Text(m.text, color = fg, fontSize = Cfg.ts.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
+                    "t" -> if (emo) Box { Text(m.text, fontSize = emoSize(m.text), modifier = Modifier.padding(bottom = 22.dp)); Box(Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } else Row(verticalAlignment = Alignment.Bottom) { Text(linked(m.text), color = fg, fontSize = Cfg.ts.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
                     else -> {
                         when (m.kind) {
                             "i" -> { val b = remember(m.text) { runCatching { BitmapFactory.decodeFile(m.text, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
@@ -127,7 +128,7 @@ val RED = Color(0xFFFF4D4D)
                                 Box { Album(ps, onLong) { onOpen(ps, it) }; Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } }
                             "f" -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AttachFile, null, tint = fg); Spacer(Modifier.width(6.dp)); Text(m.text, color = fg, fontSize = 15.sp) }
                             "l" -> { val ll = m.text.split(",").map { it.toDouble() }
-                                Box(Modifier.size(230.dp, 140.dp).clip(RoundedCornerShape(16.dp))) {
+                                Box(Modifier.size(290.dp, 200.dp).clip(RoundedCornerShape(16.dp))) {
                                     OsmMap(ll[0], ll[1], 16.0, false, Modifier.fillMaxSize())
                                     Box(Modifier.fillMaxSize().combinedClickable(onClick = onTap, onLongClick = onLong))
                                     Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) }
@@ -166,7 +167,8 @@ val RED = Color(0xFFFF4D4D)
     var pinned by remember { mutableStateOf(pr.getLong("p_$n", 0L)) }; var search by remember { mutableStateOf<String?>(null) }; var more by remember { mutableStateOf(false) }
     val shown = search?.let { q -> msgs.filter { it.text.contains(q, true) && it.kind == "t" && !it.unsent } } ?: msgs
     LaunchedEffect(input) { if (editing == null) pr.edit().putString("d_$n", input).apply() }
-    fun jump(id: Long) { val i = shown.indexOfFirst { it.id == id }; if (i >= 0) scope.launch { ls.animateScrollToItem(i) } }
+    fun jump(id: Long) { val i = shown.indexOfFirst { it.id == id }; if (i >= 0) scope.launch { ls.animateScrollToItem(shown.lastIndex - i) } }
+    fun react(id: Long, e: String) { val k = "$id:$e"; val had = k in hearts; hearts = hearts.filterNot { it.startsWith("$id:") }.toSet().let { if (had) it else it + k }; pr.edit().putStringSet("h", hearts).apply() }
     fun add(k: String, t: String, fw: Boolean = false, to: String = n, mine: Boolean = true, rp: Long = 0) {
         st.put(to, st.chats[to]!! + Msg(System.nanoTime(), mine, t, System.currentTimeMillis(), rp, kind = k, fwd = fw))
     }
@@ -195,7 +197,7 @@ val RED = Color(0xFFFF4D4D)
         if (n != "Saved" && e == null) scope.launch { delay(500); typing = true; delay(1300); typing = false
             add("t", listOf("Haan", "Thik hai", "Jao khao peeyo", "Kya kar rahe ho", "Ok", "Hlo").random(), mine = false); Snd.recv() }
     }
-    LaunchedEffect(msgs.size, typing) { if (msgs.isNotEmpty()) ls.animateScrollToItem(msgs.size) }
+    LaunchedEffect(msgs.size, typing) { if (msgs.isNotEmpty()) ls.animateScrollToItem(0) }
     BackHandler(menu != null || selMode || prof || photo || search != null) { search = null; menu = null; sel.clear(); prof = false; photo = false }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(P.a, P.b)))) {
         CtImg(curCT(st), if (st.dark) .55f else .9f, Modifier.fillMaxSize())
@@ -211,17 +213,14 @@ val RED = Color(0xFFFF4D4D)
                 } else Row(Modifier.padding(10.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(46.dp).frost(st.dark, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
                     Row(Modifier.weight(1f).frost(st.dark, P, CircleShape).clickable { prof = true }.padding(5.dp, 5.dp, 12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 38.dp) }
-                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 11.sp) }
+                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 46.dp) }
+                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 14.sp) }
                     }
                     Row(Modifier.frost(st.dark, P, CircleShape)) {
-                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Videocam, null, tint = P.ink) }
-                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Call, null, tint = P.ink) }
-                        Box { IconButton({ more = true }, Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, null, tint = P.ink) }
-                            DropdownMenu(more, { more = false }) {
-                                DropdownMenuItem({ Text("Search") }, { more = false; search = "" })
-                                DropdownMenuItem({ Text("View profile") }, { more = false; prof = true })
-                            } }
+                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(48.dp)) { Icon(modifier = Modifier.size(28.dp), imageVector = Icons.Default.Videocam, contentDescription = null, tint = P.ink) }
+                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(48.dp)) { Icon(modifier = Modifier.size(28.dp), imageVector = Icons.Default.Call, contentDescription = null, tint = P.ink) }
+                        Box { IconButton({ more = true }, Modifier.size(48.dp)) { Icon(modifier = Modifier.size(28.dp), imageVector = Icons.Default.MoreVert, contentDescription = null, tint = P.ink) }
+                        }
                     }
                 }
             }
@@ -232,8 +231,13 @@ val RED = Color(0xFFFF4D4D)
                 Box(Modifier.size(3.dp, 32.dp).background(P.acc)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) { Text("Pinned message", color = P.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(if (pm.kind == "t") pm.text else "Attachment", color = P.ink, fontSize = 13.sp, maxLines = 1) }
                 Icon(Icons.Default.Close, null, tint = P.ink.copy(.6f), modifier = Modifier.clickable { pinned = 0L; pr.edit().remove("p_$n").apply() }) } }
-            LazyColumn(Modifier.weight(1f), state = ls, contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(shown, key = { it.id }) { m ->
+            LazyColumn(Modifier.weight(1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val f = 28.dp.toPx() / size.height
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }, state = ls, reverseLayout = true, contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
+                if (typing) item { Row(Modifier.padding(start = 12.dp).clip(RoundedCornerShape(20.dp)).background(P.them).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val t = rememberInfiniteTransition(label = "t")
+                    repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
+                        Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
+                items(shown.asReversed(), key = { it.id }) { m -> Column(Modifier.animateItemPlacement()) {
                     val on = m.id in sel
                     fun toggle() { if (on) sel.remove(m.id) else sel.add(m.id) }
                     val day = SimpleDateFormat("MMMM d", Locale.getDefault()); val label = day.format(Date(m.ts))
@@ -247,19 +251,16 @@ val RED = Color(0xFFFF4D4D)
                         }
                         var dx by remember { mutableStateOf(0f) }; val sx by animateFloatAsState(dx, spring(.6f, 600f), label = "sx")
                         Box(Modifier.weight(1f).graphicsLayer { translationX = sx }.pointerInput(m.id) { detectHorizontalDragGestures(onDragEnd = { if (dx < -90f) { replyTo = m; editing = null; hap.performHapticFeedback(HapticFeedbackType.LongPress) }; dx = 0f }, onDragCancel = { dx = 0f }) { _, a -> dx = (dx + a).coerceIn(-140f, 0f) } }.padding(horizontal = 12.dp).onGloballyPositioned { pos[m.id] = it.positionInRoot().y + it.size.height }) {
-                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { hap.performHapticFeedback(HapticFeedbackType.LongPress); if (!on) sel.add(m.id) }, onDouble = { val k = m.id.toString(); hearts = if (k in hearts) hearts - k else hearts + k; pr.edit().putStringSet("h", hearts).apply(); hap.performHapticFeedback(HapticFeedbackType.LongPress) }, onQuote = { jump(it) }) { l, i -> if (selMode) toggle() else viewer = l to i }
-                            if (m.id.toString() in hearts) Text("❤️", fontSize = 14.sp, modifier = Modifier.align(if (m.mine) Alignment.BottomEnd else Alignment.BottomStart).offset(y = 6.dp).pop().shadow(2.dp, CircleShape).background(P.a, CircleShape).padding(6.dp, 1.dp))
+                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "t" && !m.unsent && LINK.containsMatchIn(m.text)) openLink(ctx, LINK.find(m.text)!!.value) else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { hap.performHapticFeedback(HapticFeedbackType.LongPress); if (!on) sel.add(m.id) }, who = st.nick[n] ?: n, onDouble = { react(m.id, "❤️"); hap.performHapticFeedback(HapticFeedbackType.LongPress) }, onQuote = { jump(it) }) { l, i -> if (selMode) toggle() else viewer = l to i }
+                            hearts.firstOrNull { it.startsWith("${m.id}:") }?.let { h -> Text(h.substringAfter(':'), fontSize = 18.sp, modifier = Modifier.align(if (m.mine) Alignment.BottomEnd else Alignment.BottomStart).offset(y = 6.dp).pop().shadow(2.dp, CircleShape).background(P.a, CircleShape).padding(6.dp, 1.dp)) }
                             if (sx < -10f) Icon(Icons.Default.Reply, null, tint = P.ink, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 36.dp).alpha((-sx / 90f).coerceIn(0f, 1f)))
                         }
                     }
                 }
-                if (typing) item { Row(Modifier.padding(start = 12.dp).clip(RoundedCornerShape(20.dp)).background(P.them).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val t = rememberInfiniteTransition(label = "t")
-                    repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
-                        Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
+                }
             }
-            if (attach) AttachSheet(P, { attach = false }, { addImgs(it) }, { attach = false; cam.launch(null) }, { attach = false; pk = "f"; picker.launch("*/*") }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
-            if (ls.canScrollForward) Box(Modifier.align(Alignment.End).padding(end = 14.dp).size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(P.a).clickable { scope.launch { ls.animateScrollToItem(msgs.size) } }, Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = P.ink) }
+            if (attach) AttachSheet(P, { attach = false }, { u, cap -> addImgs(u); if (cap.isNotBlank()) add("t", cap) }, { attach = false; cam.launch(null) }, { attach = false; pk = "f"; picker.launch("*/*") }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
+            if (ls.canScrollBackward) Box(Modifier.align(Alignment.End).padding(end = 14.dp).size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(P.a).clickable { scope.launch { ls.animateScrollToItem(0) } }, Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = P.ink) }
             if (selMode) Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sel.size == 1) Row(Modifier.weight(1f).glass(P, 30.dp).clickable { replyTo = msgs.find { it.id == sel[0] }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Text("Reply  ", color = P.ink); Icon(Icons.Default.Reply, null, tint = P.ink) }
                 Row(Modifier.weight(1f).glass(P, 30.dp).clickable { fwd = msgs.filter { it.id in sel }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Icon(Icons.Default.Forward, null, tint = P.ink); Text("  Forward", color = P.ink) }
@@ -271,12 +272,12 @@ val RED = Color(0xFFFF4D4D)
                 AnimatedVisibility(hint, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(), modifier = Modifier.align(Alignment.End)) {
                     Text(if (vmode) "Hold to record video. Tap to switch to audio." else "Hold to record audio. Tap to switch to video.", color = P.ink, fontSize = 13.sp,
                         modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
-                Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(8.dp, 6.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.weight(1f).frost(st.dark, P, RoundedCornerShape(26.dp)).animateContentSize(spring(.8f, 500f)).padding(2.dp), verticalAlignment = Alignment.Bottom) {
                         val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
                         IconButton({ emoji = !emoji; attach = false; Snd.pop(); if (emoji) kb?.hide() else kb?.show() }) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
-                        BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 17.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
-                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f)); f() })
+                        BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 20.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
+                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f), fontSize = 20.sp); f() })
                         val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
                         AnimatedVisibility(input.isEmpty(), enter = scaleIn() + expandHorizontally(), exit = scaleOut() + shrinkHorizontally()) { IconButton({ attach = !attach; emoji = false; kb?.hide() }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) } }
                     }
@@ -307,10 +308,12 @@ val RED = Color(0xFFFF4D4D)
         AnimatedVisibility(menu != null, enter = fadeIn(), exit = fadeOut()) {
             BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(.3f)).clickable { menu = null }) {
                 val m = menu ?: return@BoxWithConstraints
-                val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 360.dp.toPx() }
+                val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 450.dp.toPx() }
                 val y = (menuY + 8f).coerceAtMost(hPx - mH - 40f).coerceAtLeast(100f)
-                Column(Modifier.align(if (m.mine) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, y.toInt()) }.padding(horizontal = 14.dp).width(220.dp).pop()
-                    .clip(RoundedCornerShape(18.dp)).background(P.a.copy(.97f)).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(18.dp)).clickable(enabled = false) {}) {
+                Column(Modifier.align(if (m.mine) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, y.toInt()) }.padding(horizontal = 14.dp).width(290.dp).pop()
+                    .frost(st.dark, P, RoundedCornerShape(22.dp)).clickable(enabled = false) {}) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) { listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😂", "😮", "😢", "🎉", "🙏").forEach { e ->
+                        Text(e, fontSize = 30.sp, modifier = Modifier.pop().clip(CircleShape).clickable { react(m.id, e); menu = null }.padding(5.dp)) } }
                     MenuItem(Icons.Default.Reply, "Reply", P) { replyTo = m; editing = null; menu = null }
                     if (m.kind == "t") MenuItem(Icons.Default.ContentCopy, "Copy", P) { clip.setText(AnnotatedString(m.text)); menu = null }
                     MenuItem(Icons.Default.Forward, "Forward", P) { fwd = listOf(m); menu = null }
@@ -321,6 +324,12 @@ val RED = Color(0xFFFF4D4D)
                 }
             }
         }
+        if (more) Box(Modifier.fillMaxSize().clickable { more = false }) {
+            Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 66.dp, end = 12.dp).width(230.dp).pop().frost(st.dark, P, RoundedCornerShape(22.dp))) {
+                MenuItem(Icons.Default.Search, "Search", P) { more = false; search = "" }
+                MenuItem(Icons.Default.Person, "View profile", P) { more = false; prof = true }
+                MenuItem(Icons.Default.Delete, "Delete chat", P, RED) { more = false; st.put(n, emptyList()) }
+            } }
         if (photo) PhotoPreview(st, P, n, { photo = false; prof = true }) { photo = false }
         fwd?.let { f -> AlertDialog({ fwd = null }, containerColor = P.a.copy(.95f), title = { Text("Forward to", color = P.ink) },
             text = { Column { names.forEach { t -> TextButton({ f.forEach { add(it.kind, it.text, true, t) }; Snd.send(); fwd = null }) { Text(st.nick[t] ?: t, color = P.acc, fontSize = 17.sp) } } } }, confirmButton = {}) }
@@ -370,6 +379,10 @@ fun emoSize(t: String): TextUnit {
 
 fun Modifier.frost(dark: Boolean, P: Pal, sh: Shape) = this.shadow(3.dp, sh).clip(sh)
     .background(if (dark) P.a.copy(.92f) else Color.White.copy(.88f)).border(1.dp, Color.White.copy(if (dark) .1f else .9f), sh)
+
+val LINK = Regex("(https?://|www\\.)\\S+")
+fun linked(t: String) = androidx.compose.ui.text.buildAnnotatedString { append(t); LINK.findAll(t).forEach { addStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF2481CC), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), it.range.first, it.range.last + 1) } }
+fun openLink(ctx: Context, u: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (u.startsWith("www")) "https://$u" else u)).putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } }
 
 @Composable fun SheetRow(ic: ImageVector, t: String, s: String, P: Pal, go: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { Snd.pop(); go() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
