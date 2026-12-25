@@ -72,8 +72,8 @@ import androidx.compose.foundation.verticalScroll
 @Composable fun PhotoPreview(st: Store, P: Pal, n: String, chat: () -> Unit, close: () -> Unit) {
     var full by remember { mutableStateOf(false) }
     if (full) { FullPhoto(st, P, n) { full = false }; return }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f)).clickable { close() }, Alignment.TopCenter) {
-        Column(Modifier.padding(top = 150.dp).width(280.dp).pop().clip(RoundedCornerShape(22.dp)).background(P.a).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(.55f)).clickable { close() }, Alignment.TopCenter) {
+        Column(Modifier.padding(top = 150.dp).width(280.dp).pop().popGlass(P).clickable(enabled = false) {}) {
             Box {
                 Box(Modifier.clickable { full = true }) { Ava(st, P, n, 280.dp, RectangleShape) }
                 Text(st.nick[n] ?: n, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,

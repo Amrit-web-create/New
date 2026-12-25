@@ -127,7 +127,7 @@ import androidx.compose.foundation.verticalScroll
         }
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(P.acc).clickable { Snd.pop(); showPost = true }.padding(22.dp, 12.dp)) {
             Icon(Icons.Default.AddAPhoto, null, tint = Color.White); Text("  Add a post", color = Color.White, fontWeight = FontWeight.SemiBold) }
-        if (showPost) AlertDialog({ showPost = false }, confirmButton = {}, containerColor = card, title = { Text("Create post", color = P.ink) }, text = { Column {
+        if (showPost) AlertDialog({ showPost = false }, confirmButton = {}, modifier = Modifier.popGlass(P), containerColor = Color.Transparent, title = { Text("Create post", color = P.ink) }, text = { Column {
             TextButton({ pkind = "i"; showPost = false; postPick.launch("image/*") }) { Text("Photo", color = P.acc, fontSize = 17.sp) }
             TextButton({ pkind = "v"; showPost = false; postPick.launch("video/*") }) { Text("Video", color = P.acc, fontSize = 17.sp) } } })
     }

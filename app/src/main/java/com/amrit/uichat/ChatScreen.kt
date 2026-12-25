@@ -103,7 +103,7 @@ val RED = Color(0xFFFF4D4D)
 @Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, who: String = "Reply", tail: Boolean = true, onDouble: () -> Unit = {}, onQuote: (Long) -> Unit = {}, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
     if (m.kind == "c") {
         Box(Modifier.fillMaxWidth().combinedClickable(onClick = onTap, onLongClick = onLong), Alignment.Center) {
-            Row(Modifier.clip(CircleShape).background(RED.copy(.16f)).border(1.dp, RED.copy(.5f), CircleShape).padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (m.text.startsWith("Video")) Icons.Default.Videocam else Icons.Default.Call, null, tint = RED, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp)); Text(m.text, color = RED, fontSize = 14.sp, fontWeight = FontWeight.Medium); Spacer(Modifier.width(8.dp)); Text(hm(m.ts), color = RED.copy(.7f), fontSize = 11.sp)
             }
@@ -119,7 +119,7 @@ val RED = Color(0xFFFF4D4D)
         val tc = if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White
         Column(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * .84f).dp).drawBehind { if (tail && !bare) { val e = if (m.mine) size.width else 0f; val k = if (m.mine) 1f else -1f; val h = size.height; val u = 7.dp.toPx()
             drawPath(Path().apply { moveTo(e - k * u, h - u * 2); quadraticBezierTo(e, h - u / 2, e + k * u, h); lineTo(e - k * u, h); close() }, tc) } }.shadow(if (bare) 0.dp else if (m.mine) 3.dp else 6.dp, RoundedCornerShape(Cfg.co.dp), ambientColor = Color.Black.copy(.6f), spotColor = Color.Black.copy(.6f)).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 2.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 2.dp))
-            .background(if (bare) SolidColor(Color.Transparent) else Brush.verticalGradient(listOf(lerp(tc, Color.White, if (m.mine) .16f else .02f), tc))).combinedClickable(onClick = onTap, onLongClick = onLong, onDoubleClick = onDouble).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
+            .border(1.dp, if (bare || m.mine) Color.Transparent else Color.Black.copy(.05f), RoundedCornerShape(Cfg.co.dp)).background(if (bare) SolidColor(Color.Transparent) else Brush.verticalGradient(listOf(lerp(tc, Color.White, 0f), tc))).combinedClickable(onClick = onTap, onLongClick = onLong, onDoubleClick = onDouble).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
             if (u > .5f) Text("This message was unsent", color = fg.copy(.6f), fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.graphicsLayer { alpha = (u - .5f) * 2 })
             else Column((if (u > 0f) Modifier.blur((u * 16).dp) else Modifier).graphicsLayer { alpha = 1 - u * 2 }) {
                 if (m.fwd) Text("Forwarded", color = fg.copy(.6f), fontSize = 11.sp, fontStyle = FontStyle.Italic)
@@ -212,9 +212,8 @@ val RED = Color(0xFFFF4D4D)
             add("t", listOf("Haan", "Thik hai", "Jao khao peeyo", "Kya kar rahe ho", "Ok", "Hlo").random(), mine = false); Snd.recv() }
     }
     LaunchedEffect(msgs.size, typing) { if (msgs.isNotEmpty()) ls.animateScrollToItem(0) }
-    BackHandler(menu != null || selMode || prof || photo || search != null) { search = null; menu = null; sel.clear(); prof = false; photo = false }
+    BackHandler(attach || more || menu != null || selMode || prof || photo || search != null) { attach = false; more = false; search = null; menu = null; sel.clear(); prof = false; photo = false }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(P.a, P.b)))) {
-        if (!Cfg.clean) CtImg(curCT(st), if (st.dark) .55f else .9f, Modifier.fillMaxSize())
         val den = LocalDensity.current; val imeH = WindowInsets.ime.getBottom(den); val navH = WindowInsets.navigationBars.getBottom(den)
         var kbH by remember { mutableStateOf(pr.getInt("kb", 0)) }; var topPx by remember { mutableStateOf(0) }; var botPx by remember { mutableStateOf(0) }
         LaunchedEffect(imeH) { if (imeH > kbH) { kbH = imeH; pr.edit().putInt("kb", imeH).apply() }; if (toKb && imeH >= kbH * 9 / 10) { emoji = false; toKb = false } }
@@ -225,13 +224,13 @@ val RED = Color(0xFFFF4D4D)
                     val t = rememberInfiniteTransition(label = "t")
                     repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
                         Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
+                if (shown.lastOrNull()?.mine == true) item { Text("Sent", Modifier.fillMaxWidth().padding(end = 16.dp), color = Color(0xFF71767B), fontSize = 11.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
                 items(shown.asReversed(), key = { it.id }) { m -> Column(Modifier.animateItemPlacement()) {
                     val on = m.id in sel
                     fun toggle() { if (on) sel.remove(m.id) else sel.add(m.id) }
-                    val day = SimpleDateFormat("MMMM d", Locale.getDefault()); val label = day.format(Date(m.ts))
+                    val day = SimpleDateFormat("yyyyMMdd", Locale.US); val label = day.format(Date(m.ts))
                     val before = shown.getOrNull(shown.indexOf(m) - 1)
-                    if (before == null || day.format(Date(before.ts)) != label) Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), Alignment.Center) {
-                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.background(Color.Black.copy(.25f), CircleShape).padding(12.dp, 4.dp)) }
+                    if (before == null || day.format(Date(before.ts)) != label) Text(SimpleDateFormat("EEE, d MMM 'at' h:mm a", Locale.US).format(Date(m.ts)), Modifier.fillMaxWidth().padding(vertical = 10.dp), color = Color(0xFF71767B), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Row(Modifier.fillMaxWidth().background(if (on) P.acc.copy(.22f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
                         AnimatedVisibility(selMode, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                             Box(Modifier.padding(start = 10.dp).size(24.dp).clip(CircleShape).border(2.dp, P.ink.copy(.6f), CircleShape).background(if (on) P.acc else Color.Transparent), Alignment.Center) {
@@ -247,7 +246,7 @@ val RED = Color(0xFFFF4D4D)
                 }
                 }
             }
-            Column(Modifier.align(Alignment.TopCenter).onSizeChanged { topPx = it.height }.statusBarsPadding()) {
+            Column(Modifier.align(Alignment.TopCenter).onSizeChanged { topPx = it.height }.background(Brush.verticalGradient(listOf(P.b.copy(.92f), P.b.copy(.55f), Color.Transparent))).statusBarsPadding()) {
             AnimatedContent(selMode, label = "top") { sm ->
                 if (sm) Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ sel.clear() }) { Icon(Icons.Default.Close, null, tint = P.ink) }
@@ -255,74 +254,61 @@ val RED = Color(0xFFFF4D4D)
                     IconButton({ clip.setText(AnnotatedString(msgs.filter { it.id in sel && it.kind == "t" }.joinToString("\n") { it.text })); sel.clear() }) { Icon(Icons.Default.ContentCopy, null, tint = P.ink) }
                     IconButton({ fwd = msgs.filter { it.id in sel }; sel.clear() }) { Icon(Icons.Default.Forward, null, tint = P.ink) }
                     IconButton({ val ids = sel.toList(); st.put(n, msgs.filter { it.id !in ids }); sel.clear() }) { Icon(Icons.Default.Delete, null, tint = RED) }
-                } else Row(Modifier.padding(10.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(46.dp).frost(st.dark, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
-                    Row(Modifier.weight(1f).height(52.dp).frost(st.dark, P, CircleShape).clickable { prof = true }.padding(start = 5.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 40.dp) }
-                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 23.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 13.sp, lineHeight = 15.sp) }
+                } else Box(Modifier.fillMaxWidth().padding(14.dp, 10.dp)) {
+                    Box(Modifier.size(42.dp).frost(false, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ChevronLeft, "Back", tint = P.ink, modifier = Modifier.size(28.dp)) }
+                    Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.shadow(6.dp, CircleShape).border(2.dp, Color.White, CircleShape).padding(2.dp).clip(CircleShape).clickable { photo = true }) { Ava(st, P, n, 44.dp) }
+                        Spacer(Modifier.height(4.dp))
+                        Text(st.nick[n] ?: n, Modifier.frost(false, P, CircleShape).clickable { prof = true }.padding(16.dp, 4.dp), color = P.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-                    Row(Modifier.height(52.dp).frost(st.dark, P, CircleShape).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.Videocam, contentDescription = null, tint = P.ink) }
-                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.Call, contentDescription = null, tint = P.ink) }
-                        Box { IconButton({ more = true }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.MoreVert, contentDescription = null, tint = P.ink) }
-                        }
-                    }
+                    Box(Modifier.align(Alignment.TopEnd).size(42.dp).frost(false, P, CircleShape).clickable { more = true }, Alignment.Center) { Icon(Icons.Default.MoreHoriz, "More", tint = P.ink) }
                 }
             }
-            search?.let { q -> Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().frost(st.dark, P, CircleShape).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            search?.let { q -> Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().frost(false, P, CircleShape).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(q, { search = it }, Modifier.weight(1f), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), singleLine = true, decorationBox = { f -> if (q.isEmpty()) Text("Search messages", color = P.ink.copy(.45f)); f() })
                 Text("${shown.size}", color = P.acc); Spacer(Modifier.width(10.dp)); Icon(Icons.Default.Close, null, tint = P.ink, modifier = Modifier.clickable { search = null }) } }
-            msgs.find { it.id == pinned && !it.unsent }?.let { pm -> Row(Modifier.padding(12.dp, 4.dp).fillMaxWidth().frost(st.dark, P, RoundedCornerShape(18.dp)).clickable { jump(pm.id) }.padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            msgs.find { it.id == pinned && !it.unsent }?.let { pm -> Row(Modifier.padding(12.dp, 4.dp).fillMaxWidth().frost(false, P, RoundedCornerShape(18.dp)).clickable { jump(pm.id) }.padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(3.dp, 32.dp).background(P.acc)); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) { Text("Pinned message", color = P.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(if (pm.kind == "t") pm.text else "Attachment", color = P.ink, fontSize = 13.sp, maxLines = 1) }
                 Icon(Icons.Default.Close, null, tint = P.ink.copy(.6f), modifier = Modifier.clickable { pinned = 0L; pr.edit().remove("p_$n").apply() }) } }
             }
-            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { botPx = it.height }) {
-            if (attach) AttachSheet(P, { attach = false }, { u, cap -> addImgs(u); if (cap.isNotBlank()) add("t", cap) }, { attach = false; camOn = true }, { attach = false; add("f", it); Snd.send() }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { botPx = it.height }.background(Brush.verticalGradient(listOf(Color.Transparent, P.b.copy(.6f), P.b.copy(.92f))))) {
             if (ls.canScrollBackward) Box(Modifier.align(Alignment.End).padding(end = 14.dp).size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(P.a).clickable { scope.launch { ls.animateScrollToItem(0) } }, Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = P.ink) }
             if (selMode) Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sel.size == 1) Row(Modifier.weight(1f).glass(P, 30.dp).clickable { replyTo = msgs.find { it.id == sel[0] }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Text("Reply  ", color = P.ink); Icon(Icons.Default.Reply, null, tint = P.ink) }
                 Row(Modifier.weight(1f).glass(P, 30.dp).clickable { fwd = msgs.filter { it.id in sel }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Icon(Icons.Default.Forward, null, tint = P.ink); Text("  Forward", color = P.ink) }
             } else {
-                Column(Modifier.padding(8.dp, 6.dp).fillMaxWidth().frost(st.dark, P, RoundedCornerShape(26.dp)).animateContentSize()) {
-                (editing ?: replyTo)?.let { b -> Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.padding(8.dp, 6.dp).fillMaxWidth().animateContentSize()) {
+                (editing ?: replyTo)?.let { b -> Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).frost(false, P, RoundedCornerShape(18.dp)).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (editing != null) Icons.Default.Edit else Icons.Default.Reply, null, tint = P.acc); Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) { Text(if (editing != null) "Edit message" else "Reply to " + if (b.mine) "yourself" else st.nick[n] ?: n, color = P.acc, fontWeight = FontWeight.Bold, fontSize = 14.sp); Text(if (b.kind == "t") b.text else "Attachment", color = P.ink.copy(.7f), maxLines = 1) }
                     Icon(Icons.Default.Close, null, tint = P.ink, modifier = Modifier.clickable { editing = null; replyTo = null; input = "" }) } }
                 AnimatedVisibility(hint, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(), modifier = Modifier.align(Alignment.End)) {
                     Text("Voice ke liye mic dabaye rakho, chhodte hi send", color = P.ink, fontSize = 13.sp,
-                        modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.weight(1f).animateContentSize(spring(.8f, 500f)), verticalAlignment = Alignment.Bottom) {
-                        val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
-                        IconButton({ attach = false; Snd.pop(); if (emoji) { toKb = true; fr.requestFocus(); kb?.show() } else { emoji = true; kb?.hide() } }, Modifier.size(54.dp)) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Outlined.SentimentSatisfiedAlt, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.size(33.dp).scale(es)) }
-                        fun cur() = lay?.takeIf { glideCur }?.let { it.getCursorRect(tfv.selection.start.coerceAtMost(it.layoutInput.text.length)).center }
+                        modifier = Modifier.padding(end = 14.dp).popGlass(P).padding(12.dp, 8.dp)) }
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val rot by animateFloatAsState(if (attach) 45f else 0f, spring(.55f, 400f), label = "r")
+                    Box(Modifier.size(48.dp).frost(false, P, CircleShape).clickable { Snd.pop(); kb?.hide(); emoji = false; attach = !attach }, Alignment.Center) { Icon(Icons.Default.Add, "Add", tint = P.ink, modifier = Modifier.size(28.dp).rotate(rot)) }
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).frost(false, P, RoundedCornerShape(24.dp)).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ attach = false; Snd.pop(); if (emoji) { toKb = true; fr.requestFocus(); kb?.show() } else { emoji = true; kb?.hide() } }, Modifier.size(44.dp)) {
+                            Icon(if (emoji) Icons.Default.Keyboard else Icons.Outlined.SentimentSatisfiedAlt, "Emoji", tint = if (emoji) P.acc else P.ink.copy(.75f), modifier = Modifier.size(30.dp)) }
                         if (tfv.text != input) tfv = TextFieldValue(input, TextRange(input.length))
-                        BasicTextField(tfv, { tfv = it; input = it.text }, Modifier.weight(1f).focusRequester(fr).padding(vertical = 10.dp)
-                            .magnifier(sourceCenter = { cur() ?: Offset.Unspecified }, magnifierCenter = { cur()?.let { Offset(it.x, it.y - 70.dp.toPx()) } ?: Offset.Unspecified }, zoom = 1.6f)
-                            .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { glideCur = true; fr.requestFocus() }, onDragEnd = { glideCur = false }, onDragCancel = { glideCur = false }) { ch, _ -> ch.consume(); lay?.let { tfv = tfv.copy(selection = TextRange(it.getOffsetForPosition(ch.position))) } } }, onTextLayout = { lay = it }, textStyle = TextStyle(color = P.ink, fontSize = 20.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
-                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f), fontSize = 20.sp); f() })
-                        val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
-                        val wig by rememberInfiniteTransition(label = "w").animateFloat(-12f, 12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "wv")
-                        AnimatedVisibility(input.isEmpty(), enter = scaleIn() + expandHorizontally(), exit = scaleOut() + shrinkHorizontally()) { Row {
-                            IconButton({ attach = !attach; emoji = false; kb?.hide() }, Modifier.size(46.dp)) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.75f), modifier = Modifier.size(29.dp).rotate(if (attach) rot else wig)) }
-                            IconButton({ attach = false; emoji = false; kb?.hide(); camOn = true }, Modifier.size(46.dp)) { Icon(Icons.Default.PhotoCamera, null, tint = P.ink.copy(.75f), modifier = Modifier.size(28.dp)) }
-                        } }
-                    }
-                    Box(Modifier.size(52.dp).scale(if (recording) 1.3f else 1f).clip(CircleShape).background(if (recording) RED else P.acc).pointerInput(n) {
-                        detectTapGestures(onPress = {
-                            if (input.isNotBlank()) { if (tryAwaitRelease()) send() }
-                            else if (!granted(ctx, Manifest.permission.RECORD_AUDIO)) mic.launch(Manifest.permission.RECORD_AUDIO)
-                            else if (voice.start(ctx)) {
-                                recording = true; hap.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val released = tryAwaitRelease()
-                                recording = false
-                                val v = voice.stop()
-                                if (released && v != null) { add("v", v); Snd.send() } else hint = true
-                            }
-                        })
-                    }, Alignment.Center) {
-                        Icon(if (input.isNotBlank()) Icons.Default.Send else Icons.Default.Mic, null, tint = P.a, modifier = Modifier.size(27.dp))
+                        if (recording) Text("● Recording... chhodte hi send", Modifier.weight(1f), color = RED, fontSize = 15.sp)
+                        else BasicTextField(tfv, { tfv = it; input = it.text }, Modifier.weight(1f).focusRequester(fr).padding(vertical = 12.dp), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
+                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = Color(0xFF71767B), fontSize = 16.sp); f() })
+                        Box(Modifier.size(40.dp).scale(if (recording) 1.3f else 1f).clip(CircleShape).background(if (recording) RED else if (input.isNotBlank()) P.acc else Color.Transparent).pointerInput(n) {
+                            detectTapGestures(onPress = {
+                                if (input.isNotBlank()) { if (tryAwaitRelease()) send() }
+                                else if (!granted(ctx, Manifest.permission.RECORD_AUDIO)) mic.launch(Manifest.permission.RECORD_AUDIO)
+                                else if (voice.start(ctx)) {
+                                    recording = true; hap.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val released = tryAwaitRelease()
+                                    recording = false
+                                    val v = voice.stop()
+                                    if (released && v != null) { add("v", v); Snd.send() } else hint = true
+                                }
+                            })
+                        }, Alignment.Center) { Icon(if (input.isNotBlank()) Icons.Default.Send else Icons.Default.Mic, null, tint = if (recording || input.isNotBlank()) Color.White else P.ink, modifier = Modifier.size(22.dp)) }
                     }
                 }
             }
@@ -350,7 +336,7 @@ val RED = Color(0xFFFF4D4D)
                 val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 450.dp.toPx() }
                 val y = (menuY + 8f).coerceAtMost(hPx - mH - 40f).coerceAtLeast(100f)
                 Column(Modifier.align(if (m.mine) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, y.toInt()) }.padding(horizontal = 14.dp).width(290.dp).pop()
-                    .frost(st.dark, P, RoundedCornerShape(22.dp)).clickable(enabled = false) {}) {
+                    .popGlass(P).clickable(enabled = false) {}) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) { listOf("❤️", "👍", "👎", "🔥", "🥰", "👏", "😂", "😮", "😢", "🎉", "🙏").forEach { e ->
                         Text(e, fontSize = 30.sp, modifier = Modifier.pop().clip(CircleShape).clickable { react(m.id, e); menu = null }.padding(5.dp)) } }
                     MenuItem(Icons.Default.Reply, "Reply", P) { replyTo = m; editing = null; menu = null }
@@ -363,15 +349,26 @@ val RED = Color(0xFFFF4D4D)
                 }
             }
         }
-        if (more) Box(Modifier.fillMaxSize().clickable { more = false }) {
-            Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 66.dp, end = 12.dp).width(230.dp).pop().frost(st.dark, P, RoundedCornerShape(22.dp))) {
-                MenuItem(Icons.Default.Search, "Search", P) { more = false; search = "" }
-                MenuItem(Icons.Default.Person, "View profile", P) { more = false; prof = true }
-                MenuItem(Icons.Default.Delete, "Delete chat", P, RED) { more = false; st.put(n, emptyList()) }
-            } }
+        val gifPick = { pk = "i"; picker.launch("image/gif") }
+        val photos = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { if (it.isNotEmpty()) addImgs(it) }
+        GlassPopup(P, attach, Alignment.BottomStart, Modifier.padding(start = 12.dp, bottom = with(den) { botPx.toDp() }).width(228.dp), { attach = false }) {
+            PopItem(Icons.Default.Videocam, "Meet", P, true) { attach = false; openUrl(ctx, "https://meet.google.com/new") }
+            PopItem(Icons.Default.Folder, "Files", P, true) { attach = false; pk = "f"; picker.launch("*/*") }
+            PopItem(Icons.Default.Gif, "GIFs", P, true) { attach = false; gifPick() }
+            PopItem(Icons.Default.PhotoCamera, "Camera", P, true) { attach = false; camOn = true }
+            PopItem(Icons.Default.Image, "Photos", P, true) { attach = false; photos.launch("image/*") }
+            PopItem(Icons.Default.LocationOn, "Location", P, true) { attach = false; locGo() }
+        }
+        GlassPopup(P, more, Alignment.TopEnd, Modifier.statusBarsPadding().padding(top = 60.dp, end = 12.dp).width(214.dp), { more = false }) {
+            PopItem(Icons.Default.Videocam, "Video", P) { more = false; add("c", "Video call · Not answered"); Snd.send() }
+            PopItem(Icons.Default.Call, "Call", P) { more = false; add("c", "Audio call · Not answered"); Snd.send() }
+            PopItem(Icons.Default.Info, "Conversation info", P) { more = false; prof = true }
+            PopItem(Icons.Default.Search, "Search", P) { more = false; search = "" }
+            PopItem(Icons.Default.Delete, "Delete chat", P) { more = false; st.put(n, emptyList()) }
+        }
         web?.let { InAppBrowser(if (it.startsWith("www")) "https://$it" else it, P) { web = null } }
         if (photo) PhotoPreview(st, P, n, { photo = false; prof = true }) { photo = false }
-        fwd?.let { f -> AlertDialog({ fwd = null }, containerColor = P.a.copy(.95f), title = { Text("Forward to", color = P.ink) },
+        fwd?.let { f -> AlertDialog({ fwd = null }, modifier = Modifier.popGlass(P), containerColor = Color.Transparent, title = { Text("Forward to", color = P.ink) },
             text = { Column { names.forEach { t -> TextButton({ f.forEach { add(it.kind, it.text, true, t) }; Snd.send(); fwd = null }) { Text(st.nick[t] ?: t, color = P.acc, fontSize = 17.sp) } } } }, confirmButton = {}) }
         mapMsg?.let { m -> val ll = m.text.split(",").map { it.toDouble() }
             Dialog({ mapMsg = null }, DialogProperties(usePlatformDefaultWidth = false)) {

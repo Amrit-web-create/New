@@ -183,7 +183,7 @@ fun hm(t: Long) = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(t))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ThemeSheet(st: Store, P: Pal, close: () -> Unit) {
-    ModalBottomSheet(close, containerColor = P.a.copy(.93f), contentColor = P.ink) {
+    ModalBottomSheet(close, containerColor = P.a.copy(.9f), contentColor = P.ink, scrimColor = Color.Black.copy(.45f)) {
         Column(Modifier.padding(20.dp, 0.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Themes", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             themeNames.forEachIndexed { i, nm ->
