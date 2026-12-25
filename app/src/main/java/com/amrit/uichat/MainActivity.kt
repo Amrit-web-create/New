@@ -76,10 +76,9 @@ class MainActivity : ComponentActivity() {
 @Composable fun App() {
     val ctx = LocalContext.current; val st = remember { Store(ctx) }
     val Pi = pal(0, st.dark); val Pc = cpal(curCT(st), st.dark)
-    var open by remember { mutableStateOf<String?>(null) }; var tab by remember { mutableStateOf(0) }; var themes by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf<String?>(null) }; var tab by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope(); val prog = remember { Animatable(0f) }; var rev by remember { mutableStateOf<Offset?>(null) }
     fun toggleDark(cn: Offset) { if (rev != null) return; scope.launch { rev = cn; prog.snapTo(0f); prog.animateTo(1f, tween(600, easing = FastOutSlowInEasing)); st.dark = !st.dark; st.save(); delay(90); rev = null } }
-    BackHandler(themes) { themes = false }
     BackHandler(open != null) { open?.let { st.seen[it] = System.currentTimeMillis() }; open = null }
     Box(Modifier.fillMaxSize().background(Pi.a)) {
         AnimatedContent(open, transitionSpec = {
@@ -92,7 +91,6 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.align(Alignment.BottomCenter)) { NavBar(tab, Pi, st) { tab = it } }
             }
         }
-        AnimatedVisibility(themes, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) { SettingsScreen(st, { toggleDark(it) }) { themes = false } }
         rev?.let { cn -> Canvas(Modifier.fillMaxSize()) { drawCircle(if (st.dark) c(0xF1F2F5) else c(0x0F0F10), prog.value * size.maxDimension * 1.6f, cn) } }
     }
 }

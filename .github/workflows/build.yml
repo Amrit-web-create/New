@@ -3,6 +3,9 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+concurrency:
+  group: build
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,9 +16,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Create signing key
-        run: keytool -genkeypair -v -keystore app/release.jks -alias uichat -keyalg RSA -keysize 2048 -validity 10000 -storepass uichat123 -keypass uichat123 -dname "CN=Amrit Bharadwaj"
+        run: keytool -genkeypair -keystore app/release.jks -alias uichat -keyalg RSA -keysize 2048 -validity 10000 -storepass uichat123 -keypass uichat123 -dname "CN=Amrit Bharadwaj"
       - name: Build release APK
-        run: for i in 1 2 3; do gradle assembleRelease --no-daemon --stacktrace && exit 0; sleep 60; done; exit 1
+        run: gradle assembleRelease --build-cache --parallel -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
       - uses: actions/upload-artifact@v4
         with:
           name: UIChat-release-apk

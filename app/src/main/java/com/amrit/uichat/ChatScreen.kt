@@ -90,7 +90,7 @@ val RED = Color(0xFFFF4D4D)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
+@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, onDouble: () -> Unit = {}, onQuote: (Long) -> Unit = {}, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
     if (m.kind == "c") {
         Box(Modifier.fillMaxWidth().pop().combinedClickable(onClick = onTap, onLongClick = onLong), Alignment.Center) {
             Row(Modifier.clip(CircleShape).background(RED.copy(.16f)).border(1.dp, RED.copy(.5f), CircleShape).padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -107,12 +107,12 @@ val RED = Color(0xFFFF4D4D)
     Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f); transformOrigin = TransformOrigin(if (m.mine) 1f else 0f, 1f) },
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 290.dp).shadow(if (bare) 0.dp else 2.dp, RoundedCornerShape(Cfg.co.dp)).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 6.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 6.dp))
-            .background(if (bare) Color.Transparent else if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White).combinedClickable(onClick = onTap, onLongClick = onLong).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
+            .background(if (bare) Color.Transparent else if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White).combinedClickable(onClick = onTap, onLongClick = onLong, onDoubleClick = onDouble).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
             if (u > .5f) Text("This message was unsent", color = fg.copy(.6f), fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.graphicsLayer { alpha = (u - .5f) * 2 })
             else Column(Modifier.blur((u * 16).dp).graphicsLayer { alpha = 1 - u * 2 }) {
                 if (m.fwd) Text("Forwarded", color = fg.copy(.6f), fontSize = 11.sp, fontStyle = FontStyle.Italic)
                 all.find { it.id == m.reply && m.reply != 0L }?.let { r ->
-                    Row(Modifier.padding(bottom = 4.dp).height(IntrinsicSize.Min)) {
+                    Row(Modifier.padding(bottom = 4.dp).height(IntrinsicSize.Min).clickable { onQuote(r.id) }) {
                         Box(Modifier.width(3.dp).fillMaxHeight().background(P.acc)); Spacer(Modifier.width(6.dp))
                         Text(if (r.unsent) "unsent" else if (r.kind == "t") r.text else "Attachment", color = fg.copy(.7f), fontSize = 12.sp, maxLines = 1)
                     }
@@ -151,7 +151,7 @@ val RED = Color(0xFFFF4D4D)
 @Composable fun ChatScreen(st: Store, P: Pal, n: String, back: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val ls = rememberLazyListState(); val clip = LocalClipboardManager.current; val hap = LocalHapticFeedback.current
     val msgs = st.chats[n]!!
-    var input by remember { mutableStateOf("") }; var replyTo by remember { mutableStateOf<Msg?>(null) }; var editing by remember { mutableStateOf<Msg?>(null) }
+    val pr = remember { ctx.getSharedPreferences("x", 0) }; var input by remember { mutableStateOf(pr.getString("d_$n", "") ?: "") }; var replyTo by remember { mutableStateOf<Msg?>(null) }; var editing by remember { mutableStateOf<Msg?>(null) }
     var menu by remember { mutableStateOf<Msg?>(null) }; var fwd by remember { mutableStateOf<List<Msg>?>(null) }
     var prof by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; var attach by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }; var pk by remember { mutableStateOf("i") }; var mapMsg by remember { mutableStateOf<Msg?>(null) }
@@ -162,6 +162,11 @@ val RED = Color(0xFFFF4D4D)
     var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
     val kb = LocalSoftwareKeyboardController.current; val ime = WindowInsets.isImeVisible
     LaunchedEffect(ime) { if (ime) emoji = false }
+    var hearts by remember { mutableStateOf(pr.getStringSet("h", emptySet())!!.toSet()) }
+    var pinned by remember { mutableStateOf(pr.getLong("p_$n", 0L)) }; var search by remember { mutableStateOf<String?>(null) }; var more by remember { mutableStateOf(false) }
+    val shown = search?.let { q -> msgs.filter { it.text.contains(q, true) && it.kind == "t" && !it.unsent } } ?: msgs
+    LaunchedEffect(input) { if (editing == null) pr.edit().putString("d_$n", input).apply() }
+    fun jump(id: Long) { val i = shown.indexOfFirst { it.id == id }; if (i >= 0) scope.launch { ls.animateScrollToItem(i) } }
     fun add(k: String, t: String, fw: Boolean = false, to: String = n, mine: Boolean = true, rp: Long = 0) {
         st.put(to, st.chats[to]!! + Msg(System.nanoTime(), mine, t, System.currentTimeMillis(), rp, kind = k, fwd = fw))
     }
@@ -191,7 +196,7 @@ val RED = Color(0xFFFF4D4D)
             add("t", listOf("Haan", "Thik hai", "Jao khao peeyo", "Kya kar rahe ho", "Ok", "Hlo").random(), mine = false); Snd.recv() }
     }
     LaunchedEffect(msgs.size, typing) { if (msgs.isNotEmpty()) ls.animateScrollToItem(msgs.size) }
-    BackHandler(menu != null || selMode || prof || photo) { menu = null; sel.clear(); prof = false; photo = false }
+    BackHandler(menu != null || selMode || prof || photo || search != null) { search = null; menu = null; sel.clear(); prof = false; photo = false }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(P.a, P.b)))) {
         CtImg(curCT(st), if (st.dark) .55f else .9f, Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(P.a.copy(.6f), Color.Transparent))))
@@ -204,22 +209,37 @@ val RED = Color(0xFFFF4D4D)
                     IconButton({ fwd = msgs.filter { it.id in sel }; sel.clear() }) { Icon(Icons.Default.Forward, null, tint = P.ink) }
                     IconButton({ val ids = sel.toList(); st.put(n, msgs.filter { it.id !in ids }); sel.clear() }) { Icon(Icons.Default.Delete, null, tint = RED) }
                 } else Row(Modifier.padding(10.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(46.dp).clip(CircleShape).background(P.a.copy(.93f)).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
-                    Row(Modifier.weight(1f).clip(CircleShape).background(P.a.copy(.93f)).clickable { prof = true }.padding(5.dp, 5.dp, 12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).frost(st.dark, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
+                    Row(Modifier.weight(1f).frost(st.dark, P, CircleShape).clickable { prof = true }.padding(5.dp, 5.dp, 12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 38.dp) }
                         Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 11.sp) }
                     }
-                    Row(Modifier.clip(CircleShape).background(P.a.copy(.93f))) {
+                    Row(Modifier.frost(st.dark, P, CircleShape)) {
                         IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Videocam, null, tint = P.ink) }
                         IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Call, null, tint = P.ink) }
-                        IconButton({ prof = true }, Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, null, tint = P.ink) }
+                        Box { IconButton({ more = true }, Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, null, tint = P.ink) }
+                            DropdownMenu(more, { more = false }) {
+                                DropdownMenuItem({ Text("Search") }, { more = false; search = "" })
+                                DropdownMenuItem({ Text("View profile") }, { more = false; prof = true })
+                            } }
                     }
                 }
             }
+            search?.let { q -> Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().frost(st.dark, P, CircleShape).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(q, { search = it }, Modifier.weight(1f), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), singleLine = true, decorationBox = { f -> if (q.isEmpty()) Text("Search messages", color = P.ink.copy(.45f)); f() })
+                Text("${shown.size}", color = P.acc); Spacer(Modifier.width(10.dp)); Icon(Icons.Default.Close, null, tint = P.ink, modifier = Modifier.clickable { search = null }) } }
+            msgs.find { it.id == pinned && !it.unsent }?.let { pm -> Row(Modifier.padding(12.dp, 4.dp).fillMaxWidth().frost(st.dark, P, RoundedCornerShape(18.dp)).clickable { jump(pm.id) }.padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(3.dp, 32.dp).background(P.acc)); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) { Text("Pinned message", color = P.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(if (pm.kind == "t") pm.text else "Attachment", color = P.ink, fontSize = 13.sp, maxLines = 1) }
+                Icon(Icons.Default.Close, null, tint = P.ink.copy(.6f), modifier = Modifier.clickable { pinned = 0L; pr.edit().remove("p_$n").apply() }) } }
             LazyColumn(Modifier.weight(1f), state = ls, contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(msgs, key = { it.id }) { m ->
+                items(shown, key = { it.id }) { m ->
                     val on = m.id in sel
                     fun toggle() { if (on) sel.remove(m.id) else sel.add(m.id) }
+                    val day = SimpleDateFormat("MMMM d", Locale.getDefault()); val label = day.format(Date(m.ts))
+                    val before = shown.getOrNull(shown.indexOf(m) - 1)
+                    if (before == null || day.format(Date(before.ts)) != label) Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), Alignment.Center) {
+                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.background(Color.Black.copy(.25f), CircleShape).padding(12.dp, 4.dp)) }
                     Row(Modifier.fillMaxWidth().background(if (on) P.acc.copy(.22f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
                         AnimatedVisibility(selMode, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                             Box(Modifier.padding(start = 10.dp).size(24.dp).clip(CircleShape).border(2.dp, P.ink.copy(.6f), CircleShape).background(if (on) P.acc else Color.Transparent), Alignment.Center) {
@@ -227,7 +247,9 @@ val RED = Color(0xFFFF4D4D)
                         }
                         var dx by remember { mutableStateOf(0f) }; val sx by animateFloatAsState(dx, spring(.6f, 600f), label = "sx")
                         Box(Modifier.weight(1f).graphicsLayer { translationX = sx }.pointerInput(m.id) { detectHorizontalDragGestures(onDragEnd = { if (dx < -90f) { replyTo = m; editing = null; hap.performHapticFeedback(HapticFeedbackType.LongPress) }; dx = 0f }, onDragCancel = { dx = 0f }) { _, a -> dx = (dx + a).coerceIn(-140f, 0f) } }.padding(horizontal = 12.dp).onGloballyPositioned { pos[m.id] = it.positionInRoot().y + it.size.height }) {
-                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { hap.performHapticFeedback(HapticFeedbackType.LongPress); if (!on) sel.add(m.id) }) { l, i -> if (selMode) toggle() else viewer = l to i }
+                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { hap.performHapticFeedback(HapticFeedbackType.LongPress); if (!on) sel.add(m.id) }, onDouble = { val k = m.id.toString(); hearts = if (k in hearts) hearts - k else hearts + k; pr.edit().putStringSet("h", hearts).apply(); hap.performHapticFeedback(HapticFeedbackType.LongPress) }, onQuote = { jump(it) }) { l, i -> if (selMode) toggle() else viewer = l to i }
+                            if (m.id.toString() in hearts) Text("❤️", fontSize = 14.sp, modifier = Modifier.align(if (m.mine) Alignment.BottomEnd else Alignment.BottomStart).offset(y = 6.dp).pop().shadow(2.dp, CircleShape).background(P.a, CircleShape).padding(6.dp, 1.dp))
+                            if (sx < -10f) Icon(Icons.Default.Reply, null, tint = P.ink, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 36.dp).alpha((-sx / 90f).coerceIn(0f, 1f)))
                         }
                     }
                 }
@@ -250,7 +272,7 @@ val RED = Color(0xFFFF4D4D)
                     Text(if (vmode) "Hold to record video. Tap to switch to audio." else "Hold to record audio. Tap to switch to video.", color = P.ink, fontSize = 13.sp,
                         modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
                 Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.weight(1f).shadow(3.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(if (st.dark) P.a.copy(.92f) else Color.White.copy(.88f)).border(1.dp, Color.White.copy(if (st.dark) .1f else .9f), RoundedCornerShape(26.dp)).animateContentSize(spring(.8f, 500f)).padding(2.dp), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.weight(1f).frost(st.dark, P, RoundedCornerShape(26.dp)).animateContentSize(spring(.8f, 500f)).padding(2.dp), verticalAlignment = Alignment.Bottom) {
                         val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
                         IconButton({ emoji = !emoji; attach = false; Snd.pop(); if (emoji) kb?.hide() else kb?.show() }) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
                         BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 17.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
@@ -285,13 +307,14 @@ val RED = Color(0xFFFF4D4D)
         AnimatedVisibility(menu != null, enter = fadeIn(), exit = fadeOut()) {
             BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(.3f)).clickable { menu = null }) {
                 val m = menu ?: return@BoxWithConstraints
-                val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 300.dp.toPx() }
+                val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 360.dp.toPx() }
                 val y = (menuY + 8f).coerceAtMost(hPx - mH - 40f).coerceAtLeast(100f)
                 Column(Modifier.align(if (m.mine) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, y.toInt()) }.padding(horizontal = 14.dp).width(220.dp).pop()
                     .clip(RoundedCornerShape(18.dp)).background(P.a.copy(.97f)).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(18.dp)).clickable(enabled = false) {}) {
                     MenuItem(Icons.Default.Reply, "Reply", P) { replyTo = m; editing = null; menu = null }
                     if (m.kind == "t") MenuItem(Icons.Default.ContentCopy, "Copy", P) { clip.setText(AnnotatedString(m.text)); menu = null }
                     MenuItem(Icons.Default.Forward, "Forward", P) { fwd = listOf(m); menu = null }
+                    MenuItem(Icons.Default.PushPin, "Pin", P) { pinned = m.id; pr.edit().putLong("p_$n", m.id).apply(); menu = null }
                     if (m.mine && m.kind == "t" && !m.unsent) MenuItem(Icons.Default.Edit, "Edit", P) { editing = m; replyTo = null; input = m.text; menu = null }
                     if (m.mine && !m.unsent) MenuItem(Icons.Default.Undo, "Unsend", P) { upd(m) { it.copy(unsent = true) }; menu = null }
                     MenuItem(Icons.Default.Delete, "Delete", P, RED) { st.put(n, msgs.filter { it.id != m.id }); menu = null }
@@ -344,6 +367,9 @@ fun emoSize(t: String): TextUnit {
     while (b.next() != java.text.BreakIterator.DONE) n++
     return when (n) { 1 -> 96.sp; 2 -> 64.sp; 3 -> 50.sp; else -> 38.sp }
 }
+
+fun Modifier.frost(dark: Boolean, P: Pal, sh: Shape) = this.shadow(3.dp, sh).clip(sh)
+    .background(if (dark) P.a.copy(.92f) else Color.White.copy(.88f)).border(1.dp, Color.White.copy(if (dark) .1f else .9f), sh)
 
 @Composable fun SheetRow(ic: ImageVector, t: String, s: String, P: Pal, go: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { Snd.pop(); go() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

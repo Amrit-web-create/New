@@ -106,21 +106,22 @@ import androidx.compose.foundation.verticalScroll
             }
             items(order, key = { it }) { n ->
                 val last = st.chats[n]!!.lastOrNull(); val un = st.chats[n]!!.count { !it.mine && it.ts > (st.seen[n] ?: 0L) }
+                val draft = LocalContext.current.getSharedPreferences("x", 0).getString("d_$n", "") ?: ""
                 Column(Modifier.animateItemPlacement().background(P.a)) {
                     Row(Modifier.fillMaxWidth().clickable { go(n) }.padding(18.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.clickable { Snd.pop(); prev = n }) { Ava(st, P, n, 62.dp) }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text((st.nick[n] ?: n) + if (n == "Amrit") " (You)" else "", color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, maxLines = 1)
-                            Text(if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "g" -> "Photos"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
-                                color = P.ink.copy(.55f), fontSize = 17.sp, maxLines = if (Cfg.l3) 2 else 1)
+                            Text(if (draft.isNotBlank()) "Draft: $draft" else if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "g" -> "Photos"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
+                                color = if (draft.isNotBlank()) Color(0xFFE5533D) else P.ink.copy(.55f), fontSize = 17.sp, maxLines = if (Cfg.l3) 2 else 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             if (last != null) Text(hm(last.ts), color = P.ink.copy(.5f), fontSize = 14.sp)
                             if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(c(0x00A884)), Alignment.Center) { Text("$un", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(P.ink.copy(.1f)))
+                    Box(Modifier.padding(start = 96.dp).fillMaxWidth().height(1.dp).background(P.ink.copy(.1f)))
                 }
             }
         }

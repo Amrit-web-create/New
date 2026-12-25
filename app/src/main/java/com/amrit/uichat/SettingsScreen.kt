@@ -85,7 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable fun ARow(ic: ImageVector, t: String, blue: Color, go: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { Snd.pop(); go() }.padding(20.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) { Icon(ic, null, tint = blue); Spacer(Modifier.width(22.dp)); Text(t, color = blue, fontSize = 18.sp) }
 
-@Composable fun SettingsScreen(st: Store, toggle: (Offset) -> Unit, close: () -> Unit, inline: Boolean = false) {
+@Composable fun SettingsScreen(st: Store, toggle: (Offset) -> Unit, inline: Boolean = false, close: () -> Unit) {
     val d = st.dark; val bg = if (d) c(0x0F0F10) else c(0xF1F2F5); val card = if (d) c(0x1C1C1E) else Color.White
     val blue = if (d) c(0x5EB5F7) else c(0x3390EC); val ink = if (d) Color.White else Color.Black
     val ct = curCT(st); val Pc = cpal(ct, d); val ctx = LocalContext.current
