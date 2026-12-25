@@ -128,3 +128,30 @@ import kotlinx.coroutines.withContext
         }
     }
 }
+
+@Composable fun InAppBrowser(url: String, P: Pal, close: () -> Unit) {
+    val ctx = LocalContext.current
+    var title by remember { mutableStateOf(url) }; var load by remember { mutableStateOf(0) }
+    var view by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    androidx.compose.ui.window.Dialog({ if (view?.canGoBack() == true) view?.goBack() else close() }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().padding(top = 24.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).background(P.a)) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(close) { Icon(Icons.Default.Close, null, tint = P.ink) }
+                Text(title, Modifier.weight(1f), color = P.ink, maxLines = 1, fontSize = 17.sp)
+                IconButton({ openLink(ctx, view?.url ?: url) }) { Icon(Icons.Default.OpenInBrowser, null, tint = P.ink) }
+            }
+            if (load < 100) LinearProgressIndicator(progress = { load / 100f }, modifier = Modifier.fillMaxWidth(), color = P.acc)
+            androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
+                android.webkit.WebView(c).apply {
+                    settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+                    webViewClient = android.webkit.WebViewClient()
+                    webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onProgressChanged(v: android.webkit.WebView?, p: Int) { load = p }
+                        override fun onReceivedTitle(v: android.webkit.WebView?, t: String?) { title = t ?: url }
+                    }
+                    loadUrl(url); view = this
+                }
+            }, modifier = Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+}
