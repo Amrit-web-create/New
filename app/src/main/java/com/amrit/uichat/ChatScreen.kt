@@ -66,6 +66,8 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.verticalScroll
 
 val RED = Color(0xFFFF4D4D)
@@ -139,6 +141,8 @@ val RED = Color(0xFFFF4D4D)
     var menu by remember { mutableStateOf<Msg?>(null) }; var fwd by remember { mutableStateOf<List<Msg>?>(null) }
     var prof by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; var attach by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }; var pk by remember { mutableStateOf("i") }; var mapMsg by remember { mutableStateOf<Msg?>(null) }
+    var vmode by remember { mutableStateOf(false) }; var hint by remember { mutableStateOf(false) }; var emoji by remember { mutableStateOf(false) }
+    LaunchedEffect(hint) { if (hint) { delay(2200); hint = false } }
     val sel = remember { mutableStateListOf<Long>() }; val selMode = sel.isNotEmpty()
     fun add(k: String, t: String, fw: Boolean = false, to: String = n, mine: Boolean = true, rp: Long = 0) {
         st.put(to, st.chats[to]!! + Msg(System.nanoTime(), mine, t, System.currentTimeMillis(), rp, kind = k, fwd = fw))
@@ -172,7 +176,7 @@ val RED = Color(0xFFFF4D4D)
                     IconButton({ clip.setText(AnnotatedString(msgs.filter { it.id in sel && it.kind == "t" }.joinToString("\n") { it.text })); sel.clear() }) { Icon(Icons.Default.ContentCopy, null, tint = P.ink) }
                     IconButton({ fwd = msgs.filter { it.id in sel }; sel.clear() }) { Icon(Icons.Default.Forward, null, tint = P.ink) }
                     IconButton({ val ids = sel.toList(); st.put(n, msgs.filter { it.id !in ids }); sel.clear() }) { Icon(Icons.Default.Delete, null, tint = RED) }
-                } else Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                } else Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }.glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(back) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
                     Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 42.dp) }
                     Column(Modifier.weight(1f).clickable { prof = true }.padding(start = 10.dp)) { Wave(st.nick[n] ?: n, P.ink, 18); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 12.sp) }
@@ -200,6 +204,12 @@ val RED = Color(0xFFFF4D4D)
                     repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
                         Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
             }
+            AnimatedVisibility(emoji && !selMode, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                val em = listOf("😀","😁","😂","🤣","😊","😍","😘","😎","🤔","😢","😭","😡","👍","👎","👏","🙏","💪","🔥","❤","💔","🎉","✨","🌹","🌙","⭐","🍕","☕","🎂","🎁","📞","😴","🥰").chunked(8)
+                LazyColumn(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(180.dp).glass(P, 26.dp).padding(8.dp)) {
+                    items(em) { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { r.forEach { e -> Text(e, fontSize = 28.sp, modifier = Modifier.clip(CircleShape).clickable { input += e; Snd.pop() }.padding(6.dp)) } } }
+                }
+            }
             AnimatedVisibility(attach && !selMode, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(P, 26.dp).padding(14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     listOf(tri(Icons.Default.Image, "Gallery") { pk = "i"; picker.launch("image/*") }, tri(Icons.Default.AttachFile, "File") { pk = "f"; picker.launch("*/*") },
@@ -216,16 +226,22 @@ val RED = Color(0xFFFF4D4D)
                     Icon(if (editing != null) Icons.Default.Edit else Icons.Default.Reply, null, tint = P.acc); Spacer(Modifier.width(8.dp))
                     Text(if (b.kind == "t") b.text else "Attachment", Modifier.weight(1f), color = P.ink.copy(.7f), maxLines = 1)
                     Icon(Icons.Default.Close, null, tint = P.ink, modifier = Modifier.clickable { editing = null; replyTo = null; input = "" }) } }
+                AnimatedVisibility(hint, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(), modifier = Modifier.align(Alignment.End)) {
+                    Text(if (vmode) "Hold to record video. Tap to switch to audio." else "Hold to record audio. Tap to switch to video.", color = P.ink, fontSize = 13.sp,
+                        modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
                 Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.weight(1f).glass(P, 28.dp).padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).glass(P, 28.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
+                        IconButton({ emoji = !emoji; attach = false; Snd.pop() }) { Icon(Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
                         BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), cursorBrush = SolidColor(P.acc),
                             decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f)); f() })
                         val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
                         IconButton({ attach = !attach }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) }
                     }
-                    Box(Modifier.size(52.dp).clip(CircleShape).background(P.acc).clickable { if (input.isNotBlank()) send() else Snd.pop() }, Alignment.Center) {
-                        AnimatedContent(input.isNotBlank(), transitionSpec = { (scaleIn(spring(.5f)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "act") { has ->
-                            Icon(if (has) Icons.Default.Send else Icons.Default.Mic, null, tint = P.a) }
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(P.acc).combinedClickable(onClick = { if (input.isNotBlank()) send() else { vmode = !vmode; hint = true; Snd.pop() } },
+                        onLongClick = { if (input.isBlank()) { add("f", if (vmode) "Video message · 0:05" else "Voice message · 0:05"); Snd.send() } }), Alignment.Center) {
+                        AnimatedContent(if (input.isNotBlank()) 0 else if (vmode) 2 else 1, transitionSpec = { (scaleIn(spring(.5f)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "act") { k ->
+                            Icon(when (k) { 0 -> Icons.Default.Send; 2 -> Icons.Default.Videocam; else -> Icons.Default.Mic }, null, tint = P.a) }
                     }
                 }
             }
@@ -243,7 +259,7 @@ val RED = Color(0xFFFF4D4D)
                 }
             }
         }
-        if (photo) PhotoPreview(st, P, n, { photo = false }) { photo = false }
+        if (photo) PhotoPreview(st, P, n, { photo = false; prof = true }) { photo = false }
         fwd?.let { f -> AlertDialog({ fwd = null }, containerColor = P.a.copy(.95f), title = { Text("Forward to", color = P.ink) },
             text = { Column { names.forEach { t -> TextButton({ f.forEach { add(it.kind, it.text, true, t) }; Snd.send(); fwd = null }) { Text(st.nick[t] ?: t, color = P.acc, fontSize = 17.sp) } } } }, confirmButton = {}) }
         mapMsg?.let { m -> val ll = m.text.split(",").map { it.toDouble() }
@@ -265,23 +281,8 @@ val RED = Color(0xFFFF4D4D)
                     }
                 }
             } }
-        if (prof) ModalBottomSheet({ prof = false }, containerColor = P.a.copy(.94f), contentColor = P.ink) {
-            var tab by remember { mutableStateOf(0) }
-            Column(Modifier.padding(20.dp, 0.dp, 20.dp, 40.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.clickable { pk = "a"; picker.launch("image/*") }) { Ava(st, P, n, 96.dp) }
-                Text("Tap photo to change", fontSize = 11.sp, color = P.ink.copy(.5f)); Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth().glass(P, 16.dp).padding(14.dp)) {
-                    BasicTextField(st.nick[n] ?: n, { st.nick[n] = it; st.save() }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = P.ink, fontSize = 18.sp), cursorBrush = SolidColor(P.acc)) }
-                Row(Modifier.padding(top = 12.dp)) { listOf("Media", "Links", "Files").forEachIndexed { i, s -> TextButton({ tab = i }) { Text(s, color = if (tab == i) P.acc else P.ink.copy(.5f), fontSize = 16.sp) } } }
-                val live = msgs.filter { !it.unsent }
-                when (tab) {
-                    0 -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(live.filter { it.kind == "i" }) { m ->
-                        val b = remember(m.text) { runCatching { BitmapFactory.decodeFile(m.text, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
-                        if (b != null) Image(b, null, Modifier.size(90.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) } }
-                    1 -> Column { live.filter { it.kind == "t" }.flatMap { Regex("https?://\\S+").findAll(it.text).map { r -> r.value }.toList() }.forEach { Text(it, color = P.acc, modifier = Modifier.padding(4.dp)) } }
-                    else -> Column { live.filter { it.kind == "f" || it.kind == "l" }.forEach { Text(if (it.kind == "l") "Location" else it.text, modifier = Modifier.padding(4.dp)) } }
-                }
-            }
+        AnimatedVisibility(prof, enter = slideInVertically(spring(.8f, 300f)) { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            ContactProfile(st, P, n, msgs, { pk = "a"; picker.launch("image/*") }, { v -> add("c", if (v) "Video call · Not answered" else "Audio call · Not answered"); Snd.send() }) { prof = false }
         }
     }
 }

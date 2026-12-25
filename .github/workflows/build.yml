@@ -15,7 +15,7 @@ jobs:
       - name: Create signing key
         run: keytool -genkeypair -v -keystore app/release.jks -alias uichat -keyalg RSA -keysize 2048 -validity 10000 -storepass uichat123 -keypass uichat123 -dname "CN=Amrit Bharadwaj"
       - name: Build release APK
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease --no-daemon || (sleep 25 && gradle assembleRelease --no-daemon)
       - uses: actions/upload-artifact@v4
         with:
           name: UIChat-release-apk

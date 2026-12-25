@@ -72,7 +72,7 @@ import androidx.compose.foundation.verticalScroll
     Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f)).clickable { close() }, Alignment.Center) {
         Column(Modifier.width(280.dp).pop().clip(RoundedCornerShape(22.dp)).background(P.a).clickable(enabled = false) {}) {
             Box {
-                Ava(st, P, n, 280.dp, RectangleShape)
+                Box(Modifier.clickable { chat() }) { Ava(st, P, n, 280.dp, RectangleShape) }
                 Text(st.nick[n] ?: n, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(.55f), Color.Transparent))).padding(14.dp))
             }
