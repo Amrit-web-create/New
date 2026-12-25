@@ -70,10 +70,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
 @Composable fun PhotoPreview(st: Store, P: Pal, n: String, chat: () -> Unit, close: () -> Unit) {
+    var full by remember { mutableStateOf(false) }
+    if (full) { FullPhoto(st, P, n) { full = false }; return }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f)).clickable { close() }, Alignment.TopCenter) {
         Column(Modifier.padding(top = 150.dp).width(280.dp).pop().clip(RoundedCornerShape(22.dp)).background(P.a).clickable(enabled = false) {}) {
             Box {
-                Box(Modifier.clickable { chat() }) { Ava(st, P, n, 280.dp, RectangleShape) }
+                Box(Modifier.clickable { full = true }) { Ava(st, P, n, 280.dp, RectangleShape) }
                 Text(st.nick[n] ?: n, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(.55f), Color.Transparent))).padding(14.dp))
             }
@@ -113,12 +115,12 @@ import androidx.compose.foundation.verticalScroll
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text((st.nick[n] ?: n) + if (n == "Amrit") " (You)" else "", color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, maxLines = 1)
-                            Text(if (draft.isNotBlank()) "Draft: $draft" else if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "g" -> "Photos"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
+                            Text(if (draft.isNotBlank()) "Draft: $draft" else if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "g" -> "Photos"; "v" -> "Voice message"; "m" -> "Video"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
                                 color = if (draft.isNotBlank()) Color(0xFFE5533D) else P.ink.copy(.55f), fontSize = 17.sp, maxLines = if (Cfg.l3) 2 else 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             if (last != null) Text(hm(last.ts), color = P.ink.copy(.5f), fontSize = 14.sp)
-                            if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(BLUE), Alignment.Center) { Text("$un", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                            if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(P.ink), Alignment.Center) { Text("$un", color = P.a, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                     Box(Modifier.padding(start = 96.dp).fillMaxWidth().height(1.dp).background(P.ink.copy(.1f)))

@@ -15,4 +15,5 @@ dependencies {
     implementation("androidx.compose.ui:ui"); implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3"); implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.1"); implementation("androidx.core:core-ktx:1.13.1"); implementation("org.osmdroid:osmdroid-android:6.1.18")
+    listOf("camera-camera2", "camera-lifecycle", "camera-view", "camera-video").forEach { implementation("androidx.camera:$it:1.3.4") }
 }

@@ -2,6 +2,8 @@
 package com.amrit.uichat
 
 import android.content.Context
+import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.magnifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
@@ -116,8 +118,8 @@ val RED = Color(0xFFFF4D4D)
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         val tc = if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White
         Column(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * .84f).dp).drawBehind { if (tail && !bare) { val e = if (m.mine) size.width else 0f; val k = if (m.mine) 1f else -1f; val h = size.height; val u = 7.dp.toPx()
-            drawPath(Path().apply { moveTo(e - k * u, h - u * 2); quadraticBezierTo(e, h - u / 2, e + k * u, h); lineTo(e - k * u, h); close() }, tc) } }.shadow(if (bare) 0.dp else 2.dp, RoundedCornerShape(Cfg.co.dp)).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 2.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 2.dp))
-            .background(if (bare) Color.Transparent else if (m.mine) P.me else if (P.ink.luminance() > .5f) P.them else Color.White).combinedClickable(onClick = onTap, onLongClick = onLong, onDoubleClick = onDouble).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
+            drawPath(Path().apply { moveTo(e - k * u, h - u * 2); quadraticBezierTo(e, h - u / 2, e + k * u, h); lineTo(e - k * u, h); close() }, tc) } }.shadow(if (bare) 0.dp else if (m.mine) 3.dp else 6.dp, RoundedCornerShape(Cfg.co.dp), ambientColor = Color.Black.copy(.6f), spotColor = Color.Black.copy(.6f)).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 2.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 2.dp))
+            .background(if (bare) SolidColor(Color.Transparent) else Brush.verticalGradient(listOf(lerp(tc, Color.White, if (m.mine) .16f else .02f), tc))).combinedClickable(onClick = onTap, onLongClick = onLong, onDoubleClick = onDouble).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
             if (u > .5f) Text("This message was unsent", color = fg.copy(.6f), fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.graphicsLayer { alpha = (u - .5f) * 2 })
             else Column((if (u > 0f) Modifier.blur((u * 16).dp) else Modifier).graphicsLayer { alpha = 1 - u * 2 }) {
                 if (m.fwd) Text("Forwarded", color = fg.copy(.6f), fontSize = 11.sp, fontStyle = FontStyle.Italic)
@@ -135,6 +137,8 @@ val RED = Color(0xFFFF4D4D)
                                 if (b != null) Box { Image(b, null, Modifier.width(320.dp).aspectRatio((b.width.toFloat() / b.height).coerceIn(.75f, 1.6f)).clip(RoundedCornerShape(Cfg.co.dp)).combinedClickable(onClick = { onOpen(listOf(m.text), 0) }, onLongClick = onLong), contentScale = ContentScale.Crop); Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } }
                             "g" -> { val ps = m.text.split("|")
                                 Box { Album(ps, onLong) { onOpen(ps, it) }; Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } }
+                            "v" -> VoiceRow(m.text, fg)
+                            "m" -> VideoBox(m.text)
                             "f" -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AttachFile, null, tint = fg); Spacer(Modifier.width(6.dp)); Text(m.text, color = fg, fontSize = 15.sp) }
                             "l" -> { val ll = m.text.split(",").map { it.toDouble() }
                                 Box(Modifier.size(340.dp, 200.dp).clip(RoundedCornerShape(16.dp))) {
@@ -166,7 +170,7 @@ val RED = Color(0xFFFF4D4D)
     var prof by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; var attach by remember { mutableStateOf(false) }
     var tfv by remember { mutableStateOf(TextFieldValue()) }; var lay by remember { mutableStateOf<TextLayoutResult?>(null) }; var glideCur by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }; var pk by remember { mutableStateOf("i") }; var mapMsg by remember { mutableStateOf<Msg?>(null) }
-    var vmode by remember { mutableStateOf(false) }; var hint by remember { mutableStateOf(false) }; var emoji by remember { mutableStateOf(false) }
+    var camOn by remember { mutableStateOf(false) }; var recording by remember { mutableStateOf(false) }; var hint by remember { mutableStateOf(false) }; var emoji by remember { mutableStateOf(false) }
     LaunchedEffect(hint) { if (hint) { delay(2200); hint = false } }
     val sel = remember { mutableStateListOf<Long>() }; val selMode = sel.isNotEmpty()
     val pos = remember { mutableMapOf<Long, Float>() }; var menuY by remember { mutableStateOf(0f) }; var atab by remember { mutableStateOf(0) }
@@ -196,9 +200,9 @@ val RED = Color(0xFFFF4D4D)
         val ps = us.map { u -> val f = File(ctx.filesDir, "img${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; f.path }
         if (ps.size == 1) add("i", ps[0]) else if (ps.size > 1) add("g", ps.joinToString("|")); attach = false; if (ps.isNotEmpty()) Snd.send()
     }
-    val cam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { b: android.graphics.Bitmap? ->
-        if (b != null) { val f = File(ctx.filesDir, "cam${System.nanoTime()}"); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }; add("i", f.path); Snd.send() }
-    }
+    val voice = remember { Voice() }
+    DisposableEffect(Unit) { onDispose { voice.stop() } }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun locGo() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) shareLoc() else perm.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
     fun send() {
         val e = editing
@@ -243,7 +247,7 @@ val RED = Color(0xFFFF4D4D)
                 }
                 }
             }
-            Column(Modifier.align(Alignment.TopCenter).onSizeChanged { topPx = it.height }.background(Brush.verticalGradient(listOf(P.a.copy(.9f), P.a.copy(.55f), Color.Transparent))).statusBarsPadding()) {
+            Column(Modifier.align(Alignment.TopCenter).onSizeChanged { topPx = it.height }.statusBarsPadding()) {
             AnimatedContent(selMode, label = "top") { sm ->
                 if (sm) Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ sel.clear() }) { Icon(Icons.Default.Close, null, tint = P.ink) }
@@ -252,15 +256,15 @@ val RED = Color(0xFFFF4D4D)
                     IconButton({ fwd = msgs.filter { it.id in sel }; sel.clear() }) { Icon(Icons.Default.Forward, null, tint = P.ink) }
                     IconButton({ val ids = sel.toList(); st.put(n, msgs.filter { it.id !in ids }); sel.clear() }) { Icon(Icons.Default.Delete, null, tint = RED) }
                 } else Row(Modifier.padding(10.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(52.dp).frost(st.dark, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
+                    Box(Modifier.size(46.dp).frost(st.dark, P, CircleShape).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
                     Row(Modifier.weight(1f).height(52.dp).frost(st.dark, P, CircleShape).clickable { prof = true }.padding(start = 5.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 42.dp) }
-                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 21.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 13.sp, lineHeight = 15.sp) }
+                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 40.dp) }
+                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 23.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 13.sp, lineHeight = 15.sp) }
                     }
                     Row(Modifier.height(52.dp).frost(st.dark, P, CircleShape).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(42.dp)) { Icon(modifier = Modifier.size(24.dp), imageVector = Icons.Default.Videocam, contentDescription = null, tint = P.ink) }
-                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(42.dp)) { Icon(modifier = Modifier.size(24.dp), imageVector = Icons.Default.Call, contentDescription = null, tint = P.ink) }
-                        Box { IconButton({ more = true }, Modifier.size(42.dp)) { Icon(modifier = Modifier.size(24.dp), imageVector = Icons.Default.MoreVert, contentDescription = null, tint = P.ink) }
+                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.Videocam, contentDescription = null, tint = P.ink) }
+                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.Call, contentDescription = null, tint = P.ink) }
+                        Box { IconButton({ more = true }, Modifier.size(36.dp)) { Icon(modifier = Modifier.size(22.dp), imageVector = Icons.Default.MoreVert, contentDescription = null, tint = P.ink) }
                         }
                     }
                 }
@@ -273,8 +277,8 @@ val RED = Color(0xFFFF4D4D)
                 Column(Modifier.weight(1f)) { Text("Pinned message", color = P.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(if (pm.kind == "t") pm.text else "Attachment", color = P.ink, fontSize = 13.sp, maxLines = 1) }
                 Icon(Icons.Default.Close, null, tint = P.ink.copy(.6f), modifier = Modifier.clickable { pinned = 0L; pr.edit().remove("p_$n").apply() }) } }
             }
-            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { botPx = it.height }.background(Brush.verticalGradient(listOf(Color.Transparent, P.a.copy(.6f))))) {
-            if (attach) AttachSheet(P, { attach = false }, { u, cap -> addImgs(u); if (cap.isNotBlank()) add("t", cap) }, { attach = false; cam.launch(null) }, { attach = false; add("f", it); Snd.send() }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { botPx = it.height }) {
+            if (attach) AttachSheet(P, { attach = false }, { u, cap -> addImgs(u); if (cap.isNotBlank()) add("t", cap) }, { attach = false; camOn = true }, { attach = false; add("f", it); Snd.send() }) { la, lo -> attach = false; add("l", "$la,$lo"); Snd.send() }
             if (ls.canScrollBackward) Box(Modifier.align(Alignment.End).padding(end = 14.dp).size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(P.a).clickable { scope.launch { ls.animateScrollToItem(0) } }, Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = P.ink) }
             if (selMode) Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sel.size == 1) Row(Modifier.weight(1f).glass(P, 30.dp).clickable { replyTo = msgs.find { it.id == sel[0] }; sel.clear() }.padding(16.dp), horizontalArrangement = Arrangement.Center) { Text("Reply  ", color = P.ink); Icon(Icons.Default.Reply, null, tint = P.ink) }
@@ -286,26 +290,39 @@ val RED = Color(0xFFFF4D4D)
                     Column(Modifier.weight(1f)) { Text(if (editing != null) "Edit message" else "Reply to " + if (b.mine) "yourself" else st.nick[n] ?: n, color = P.acc, fontWeight = FontWeight.Bold, fontSize = 14.sp); Text(if (b.kind == "t") b.text else "Attachment", color = P.ink.copy(.7f), maxLines = 1) }
                     Icon(Icons.Default.Close, null, tint = P.ink, modifier = Modifier.clickable { editing = null; replyTo = null; input = "" }) } }
                 AnimatedVisibility(hint, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(), modifier = Modifier.align(Alignment.End)) {
-                    Text(if (vmode) "Hold to record video. Tap to switch to audio." else "Hold to record audio. Tap to switch to video.", color = P.ink, fontSize = 13.sp,
+                    Text("Voice ke liye mic dabaye rakho, chhodte hi send", color = P.ink, fontSize = 13.sp,
                         modifier = Modifier.padding(end = 14.dp).glass(P, 14.dp).padding(12.dp, 8.dp)) }
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.weight(1f).animateContentSize(spring(.8f, 500f)), verticalAlignment = Alignment.Bottom) {
                         val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
-                        IconButton({ attach = false; Snd.pop(); if (emoji) { toKb = true; fr.requestFocus(); kb?.show() } else { emoji = true; kb?.hide() } }) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
+                        IconButton({ attach = false; Snd.pop(); if (emoji) { toKb = true; fr.requestFocus(); kb?.show() } else { emoji = true; kb?.hide() } }, Modifier.size(54.dp)) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Outlined.SentimentSatisfiedAlt, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.size(33.dp).scale(es)) }
                         fun cur() = lay?.takeIf { glideCur }?.let { it.getCursorRect(tfv.selection.start.coerceAtMost(it.layoutInput.text.length)).center }
                         if (tfv.text != input) tfv = TextFieldValue(input, TextRange(input.length))
                         BasicTextField(tfv, { tfv = it; input = it.text }, Modifier.weight(1f).focusRequester(fr).padding(vertical = 10.dp)
                             .magnifier(sourceCenter = { cur() ?: Offset.Unspecified }, magnifierCenter = { cur()?.let { Offset(it.x, it.y - 70.dp.toPx()) } ?: Offset.Unspecified }, zoom = 1.6f)
-                            .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { glideCur = true; fr.requestFocus() }, onDragEnd = { glideCur = false }, onDragCancel = { glideCur = false }) { ch, _ -> ch.consume(); lay?.let { tfv = tfv.copy(selection = TextRange(it.getOffsetForPosition(ch.position))) } } }, onTextLayout = { lay = it }, textStyle = TextStyle(color = P.ink, fontSize = 23.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
-                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f), fontSize = 23.sp); f() })
+                            .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { glideCur = true; fr.requestFocus() }, onDragEnd = { glideCur = false }, onDragCancel = { glideCur = false }) { ch, _ -> ch.consume(); lay?.let { tfv = tfv.copy(selection = TextRange(it.getOffsetForPosition(ch.position))) } } }, onTextLayout = { lay = it }, textStyle = TextStyle(color = P.ink, fontSize = 20.sp), maxLines = 6, cursorBrush = SolidColor(P.acc),
+                            decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f), fontSize = 20.sp); f() })
                         val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
-                        AnimatedVisibility(input.isEmpty(), enter = scaleIn() + expandHorizontally(), exit = scaleOut() + shrinkHorizontally()) { IconButton({ attach = !attach; emoji = false; kb?.hide() }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) } }
+                        val wig by rememberInfiniteTransition(label = "w").animateFloat(-12f, 12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "wv")
+                        AnimatedVisibility(input.isEmpty(), enter = scaleIn() + expandHorizontally(), exit = scaleOut() + shrinkHorizontally()) { Row {
+                            IconButton({ attach = !attach; emoji = false; kb?.hide() }, Modifier.size(46.dp)) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.75f), modifier = Modifier.size(29.dp).rotate(if (attach) rot else wig)) }
+                            IconButton({ attach = false; emoji = false; kb?.hide(); camOn = true }, Modifier.size(46.dp)) { Icon(Icons.Default.PhotoCamera, null, tint = P.ink.copy(.75f), modifier = Modifier.size(28.dp)) }
+                        } }
                     }
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(P.acc).combinedClickable(onClick = { if (input.isNotBlank()) send() else { vmode = !vmode; hint = true; Snd.pop() } },
-                        onLongClick = { if (input.isBlank()) { add("f", if (vmode) "Video message · 0:05" else "Voice message · 0:05"); Snd.send() } }), Alignment.Center) {
-                        val rr by animateFloatAsState(0f, spring(.3f, 200f), label = "rr")
-                        AnimatedContent(if (input.isNotBlank()) 0 else if (vmode) 2 else 1, transitionSpec = { (scaleIn(spring(.5f)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "act") { k ->
-                            Icon(when (k) { 0 -> Icons.Default.Send; 2 -> Icons.Default.Videocam; else -> Icons.Default.Mic }, null, tint = P.a, modifier = Modifier.rotate(rr)) }
+                    Box(Modifier.size(52.dp).scale(if (recording) 1.3f else 1f).clip(CircleShape).background(if (recording) RED else P.acc).pointerInput(n) {
+                        detectTapGestures(onPress = {
+                            if (input.isNotBlank()) { if (tryAwaitRelease()) send() }
+                            else if (!granted(ctx, Manifest.permission.RECORD_AUDIO)) mic.launch(Manifest.permission.RECORD_AUDIO)
+                            else if (voice.start(ctx)) {
+                                recording = true; hap.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val released = tryAwaitRelease()
+                                recording = false
+                                val v = voice.stop()
+                                if (released && v != null) { add("v", v); Snd.send() } else hint = true
+                            }
+                        })
+                    }, Alignment.Center) {
+                        Icon(if (input.isNotBlank()) Icons.Default.Send else Icons.Default.Mic, null, tint = P.a, modifier = Modifier.size(27.dp))
                     }
                 }
             }
@@ -378,7 +395,7 @@ val RED = Color(0xFFFF4D4D)
         viewer?.let { (ps, i0) -> Dialog({ viewer = null }, DialogProperties(usePlatformDefaultWidth = false)) {
             val pst = rememberPagerState(i0) { ps.size }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                HorizontalPager(pst) { i -> val b = remember(ps[i]) { runCatching { BitmapFactory.decodeFile(ps[i], BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() }
+                HorizontalPager(pst) { i -> val b = remember(ps[i]) { loadHQ(ps[i]) }
                     if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                 Row(Modifier.statusBarsPadding().padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(.15f)).clickable { viewer = null }, Alignment.Center) { Icon(Icons.Default.Close, null, tint = Color.White) }
@@ -388,6 +405,7 @@ val RED = Color(0xFFFF4D4D)
         AnimatedVisibility(prof, enter = slideInVertically(spring(.8f, 300f)) { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             ContactProfile(st, P, n, msgs, { pk = "a"; picker.launch("image/*") }, { v -> add("c", if (v) "Video call · Not answered" else "Audio call · Not answered"); Snd.send() }) { prof = false }
         }
+        if (camOn) CameraScreen({ camOn = false }, { camOn = false; add("i", it); Snd.send() }) { camOn = false; add("m", it); Snd.send() }
     }
 }
 
@@ -400,8 +418,10 @@ fun emoSize(t: String): TextUnit {
     return when (n) { 1 -> 96.sp; 2 -> 64.sp; 3 -> 50.sp; else -> 38.sp }
 }
 
-fun Modifier.frost(dark: Boolean, P: Pal, sh: Shape) = this.shadow(3.dp, sh).clip(sh)
-    .background(if (dark) P.a.copy(.92f) else Color.White.copy(.88f)).border(1.dp, Color.White.copy(if (dark) .1f else .9f), sh)
+fun Modifier.frost(dark: Boolean, P: Pal, sh: Shape) = this.shadow(6.dp, sh, ambientColor = Color.Black.copy(.35f), spotColor = Color.Black.copy(.35f)).clip(sh)
+    .background(if (dark) P.a.copy(.8f) else Color.White.copy(.8f))
+    .background(Brush.verticalGradient(listOf(Color.White.copy(if (dark) .1f else .55f), Color.White.copy(if (dark) .02f else .1f))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(if (dark) .3f else 1f), Color.White.copy(if (dark) .06f else .4f))), sh)
 
 val LINK = Regex("(https?://|www\\.)\\S+")
 fun linked(t: String) = androidx.compose.ui.text.buildAnnotatedString { append(t); LINK.findAll(t).forEach { addStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF2481CC), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), it.range.first, it.range.last + 1) } }

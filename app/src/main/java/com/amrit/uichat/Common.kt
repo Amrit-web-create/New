@@ -162,7 +162,7 @@ fun Modifier.pop(i: Int = 0) = composed {
 @Composable fun Ava(st: Store, P: Pal, n: String, sz: Dp, sh: Shape = CircleShape, w: Dp = sz) {
     val path = st.ava[n].takeUnless { it.isNullOrEmpty() } ?: if (n == "Amrit") st.ava["me"] else null
     val ss = if (sz.value >= 200) 2 else 4
-    val bmp = remember(path) { if (path.isNullOrEmpty()) null else runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = ss })?.asImageBitmap() }.getOrNull() }
+    val bmp = remember(path) { if (path.isNullOrEmpty()) null else loadHQ(path, if (sz.value >= 200) 3072 else 512) }
     val bg = when (n) { "Telegram" -> c(0x229ED9); "Amrit" -> c(0xE5A00D); "Saved" -> c(0x111111); "Radhe" -> c(0x8E44AD); else -> P.acc }
     Box(Modifier.size(w, sz).clip(sh).background(bg), Alignment.Center) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -261,7 +261,7 @@ fun curCT(st: Store): CT {
     return if (k.startsWith("f:")) CT("Custom", 0, if (st.dark) c(0x2B5278) else c(0xD2E8FF), c(0x3390EC), k.substring(2)) else l[(k.substring(2).toIntOrNull() ?: 0).coerceIn(0, l.size - 1)]
 }
 fun cpal(t: CT, d: Boolean): Pal { val me = if (Cfg.bub != 0) Color(Cfg.bub) else if (Cfg.clean) BLUE else t.me; val mi = if (me.luminance() > .5f) Color.Black else Color.White
-    return if (d) Pal(c(0x15181C), c(0x0E1013), me, mi, c(0x232A31), Color.White, BLUE) else Pal(Color.White, if (Cfg.clean) Color.White else c(0xF1F3F5), me, mi, if (Cfg.clean) c(0xF0F2F5) else Color.White, Color.Black, BLUE) }
+    return if (d) Pal(c(0x15181C), c(0x0E1013), me, mi, c(0x232A31), Color.White, if (d) Color.White else Color.Black) else Pal(Color.White, if (Cfg.clean) Color.White else c(0xF1F3F5), me, mi, if (Cfg.clean) c(0xF0F2F5) else Color.White, Color.Black, Color.Black) }
 @Composable fun CtImg(ct: CT, alpha: Float, m: Modifier, ss: Int = 2) {
     if (ct.path != null) { val b = remember(ct.path) { runCatching { BitmapFactory.decodeFile(ct.path, BitmapFactory.Options().apply { inSampleSize = ss })?.asImageBitmap() }.getOrNull() }
         if (b != null) Image(b, null, m, contentScale = ContentScale.Crop, alpha = alpha) }
