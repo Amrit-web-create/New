@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun App() {
     val ctx = LocalContext.current; val st = remember { Store(ctx) }
-    val Pi = pal(0, st.dark); val Pc = cpal(curCT(st), st.dark)
+    remember { ctx.getSharedPreferences("x", 0).let { Cfg.bub = it.getInt("bub", 0); Cfg.clean = it.getBoolean("clean", false) } }; val Pi = pal(0, st.dark).copy(acc = BLUE); val Pc = cpal(curCT(st), st.dark)
     var open by remember { mutableStateOf<String?>(null) }; var tab by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope(); val prog = remember { Animatable(0f) }; var rev by remember { mutableStateOf<Offset?>(null) }
     fun toggleDark(cn: Offset) { if (rev != null) return; scope.launch { rev = cn; prog.snapTo(0f); prog.animateTo(1f, tween(600, easing = FastOutSlowInEasing)); st.dark = !st.dark; st.save(); delay(90); rev = null } }

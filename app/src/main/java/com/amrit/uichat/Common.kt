@@ -241,7 +241,8 @@ fun openUrl(ctx: Context, u: String) { runCatching { ctx.startActivity(Intent(In
 }
 fun tri(a: ImageVector, b: String, c: () -> Unit) = Triple(a, b, c)
 
-object Cfg { var ts by mutableStateOf(16f); var co by mutableStateOf(20f); var l3 by mutableStateOf(false) }
+object Cfg { var ts by mutableStateOf(16f); var co by mutableStateOf(20f); var l3 by mutableStateOf(false); var bub by mutableStateOf(0); var clean by mutableStateOf(false) }
+val BLUE = Color(0xFF3E88F7)
 
 class CT(val name: String, val res: Int, val me: Color, val acc: Color, val path: String? = null)
 val DARK_T = listOf(
@@ -259,8 +260,8 @@ fun curCT(st: Store): CT {
     val k = st.sel(); val l = if (st.dark) DARK_T else LIGHT_T
     return if (k.startsWith("f:")) CT("Custom", 0, if (st.dark) c(0x2B5278) else c(0xD2E8FF), c(0x3390EC), k.substring(2)) else l[(k.substring(2).toIntOrNull() ?: 0).coerceIn(0, l.size - 1)]
 }
-fun cpal(t: CT, d: Boolean): Pal { val mi = if (t.me.luminance() > .5f) Color.Black else Color.White
-    return if (d) Pal(c(0x15181C), c(0x0E1013), t.me, mi, c(0x232A31), Color.White, t.acc) else Pal(Color.White, c(0xF1F3F5), t.me, mi, Color.White, Color.Black, t.acc) }
+fun cpal(t: CT, d: Boolean): Pal { val me = if (Cfg.bub != 0) Color(Cfg.bub) else if (Cfg.clean) BLUE else t.me; val mi = if (me.luminance() > .5f) Color.Black else Color.White
+    return if (d) Pal(c(0x15181C), c(0x0E1013), me, mi, c(0x232A31), Color.White, BLUE) else Pal(Color.White, if (Cfg.clean) Color.White else c(0xF1F3F5), me, mi, if (Cfg.clean) c(0xF0F2F5) else Color.White, Color.Black, BLUE) }
 @Composable fun CtImg(ct: CT, alpha: Float, m: Modifier, ss: Int = 2) {
     if (ct.path != null) { val b = remember(ct.path) { runCatching { BitmapFactory.decodeFile(ct.path, BitmapFactory.Options().apply { inSampleSize = ss })?.asImageBitmap() }.getOrNull() }
         if (b != null) Image(b, null, m, contentScale = ContentScale.Crop, alpha = alpha) }

@@ -118,7 +118,7 @@ import androidx.compose.foundation.verticalScroll
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             if (last != null) Text(hm(last.ts), color = P.ink.copy(.5f), fontSize = 14.sp)
-                            if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(c(0x00A884)), Alignment.Center) { Text("$un", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                            if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(BLUE), Alignment.Center) { Text("$un", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                     Box(Modifier.padding(start = 96.dp).fillMaxWidth().height(1.dp).background(P.ink.copy(.1f)))

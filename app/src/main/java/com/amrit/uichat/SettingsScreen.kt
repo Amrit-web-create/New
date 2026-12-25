@@ -118,6 +118,13 @@ import androidx.compose.ui.text.style.TextAlign
             }
             SCard(card) {
                 STitle("Color theme", blue)
+                val pr = ctx.getSharedPreferences("x", 0)
+                Row(Modifier.fillMaxWidth().clickable { Cfg.clean = !Cfg.clean; Cfg.bub = 0; pr.edit().putBoolean("clean", Cfg.clean).putInt("bub", 0).apply() }.padding(20.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Clean theme", Modifier.weight(1f), color = ink, fontSize = 17.sp); Switch(Cfg.clean, null) }
+                Text("Bubble colour", color = ink.copy(.6f), modifier = Modifier.padding(20.dp, 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(14.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(0L, 0xFF3E88F7, 0xFFE1FFC7, 0xFFFFF3C4, 0xFF8E5CF7, 0xFFE94F8A, 0xFFF2702F, 0xFF12A594, 0xFFE5484D, 0xFF5B6CFF, 0xFF7A5C46, 0xFF111111, 0xFFFFFFFF).forEach { v ->
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(if (v == 0L) ink.copy(.08f) else Color(v)).border(if (Cfg.bub == v.toInt()) 3.dp else 1.dp, if (Cfg.bub == v.toInt()) blue else ink.copy(.2f), CircleShape).clickable { Cfg.bub = v.toInt(); pr.edit().putInt("bub", Cfg.bub).apply() }, Alignment.Center) { if (v == 0L) Text("A", color = ink) } } }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     all.forEachIndexed { i, t ->
                         val on = st.sel() == keyOf(i)
