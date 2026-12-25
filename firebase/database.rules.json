@@ -1,0 +1,7 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "k_a48c5ff504245b6872ed53d9f1ddb46207bfd8d4d17a69b4": { ".read": true, ".write": true }
+  }
+}
