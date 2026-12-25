@@ -66,6 +66,12 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.verticalScroll
@@ -80,7 +86,7 @@ val RED = Color(0xFFFF4D4D)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit) {
+@Composable fun Bubble(m: Msg, P: Pal, all: List<Msg>, onTap: () -> Unit, onLong: () -> Unit, onOpen: (List<String>, Int) -> Unit = { _, _ -> }) {
     if (m.kind == "c") {
         Box(Modifier.fillMaxWidth().pop().combinedClickable(onClick = onTap, onLongClick = onLong), Alignment.Center) {
             Row(Modifier.clip(CircleShape).background(RED.copy(.16f)).border(1.dp, RED.copy(.5f), CircleShape).padding(14.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -93,10 +99,11 @@ val RED = Color(0xFFFF4D4D)
     val s = remember { Animatable(.7f) }; LaunchedEffect(Unit) { s.animateTo(1f, spring(.55f, 350f)) }
     val u by animateFloatAsState(if (m.unsent) 1f else 0f, tween(700), label = "u")
     val fg = if (m.mine) P.meInk else P.ink
+    val emo = emojiOnly(m); val bare = (m.kind == "i" || m.kind == "g" || m.kind == "l" || emo) && !m.unsent
     Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f); transformOrigin = TransformOrigin(if (m.mine) 1f else 0f, 1f) },
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(24.dp, 24.dp, if (m.mine) 6.dp else 24.dp, if (m.mine) 24.dp else 6.dp))
-            .background(if (m.mine) P.me else P.them.copy(.9f)).combinedClickable(onClick = onTap, onLongClick = onLong).padding(14.dp, 9.dp)) {
+        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(Cfg.co.dp, Cfg.co.dp, if (m.mine) 6.dp else Cfg.co.dp, if (m.mine) Cfg.co.dp else 6.dp))
+            .background(if (bare) Color.Transparent else if (m.mine) P.me else P.them.copy(.9f)).combinedClickable(onClick = onTap, onLongClick = onLong).padding(if (bare) PaddingValues(0.dp) else PaddingValues(14.dp, 9.dp))) {
             if (u > .5f) Text("This message was unsent", color = fg.copy(.6f), fontSize = 13.sp, fontStyle = FontStyle.Italic, modifier = Modifier.graphicsLayer { alpha = (u - .5f) * 2 })
             else Column(Modifier.blur((u * 16).dp).graphicsLayer { alpha = 1 - u * 2 }) {
                 if (m.fwd) Text("Forwarded", color = fg.copy(.6f), fontSize = 11.sp, fontStyle = FontStyle.Italic)
@@ -107,19 +114,22 @@ val RED = Color(0xFFFF4D4D)
                     }
                 }
                 when (m.kind) {
-                    "t" -> Row(verticalAlignment = Alignment.Bottom) { Text(m.text, color = fg, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
+                    "t" -> if (emo) Box { Text(m.text, fontSize = 58.sp, modifier = Modifier.padding(bottom = 22.dp)); Box(Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } else Row(verticalAlignment = Alignment.Bottom) { Text(m.text, color = fg, fontSize = Cfg.ts.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); Foot(m, fg) }
                     else -> {
                         when (m.kind) {
                             "i" -> { val b = remember(m.text) { runCatching { BitmapFactory.decodeFile(m.text, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
-                                if (b != null) Image(b, null, Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) }
+                                if (b != null) Box { Image(b, null, Modifier.size(220.dp).clip(RoundedCornerShape(Cfg.co.dp)).combinedClickable(onClick = { onOpen(listOf(m.text), 0) }, onLongClick = onLong), contentScale = ContentScale.Crop); Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } }
+                            "g" -> { val ps = m.text.split("|")
+                                Box { Album(ps, onLong) { onOpen(ps, it) }; Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) } } }
                             "f" -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AttachFile, null, tint = fg); Spacer(Modifier.width(6.dp)); Text(m.text, color = fg, fontSize = 15.sp) }
                             "l" -> { val ll = m.text.split(",").map { it.toDouble() }
                                 Box(Modifier.size(230.dp, 140.dp).clip(RoundedCornerShape(16.dp))) {
                                     OsmMap(ll[0], ll[1], 16.0, false, Modifier.fillMaxSize())
                                     Box(Modifier.fillMaxSize().combinedClickable(onClick = onTap, onLongClick = onLong))
+                                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.45f), CircleShape).padding(7.dp, 2.dp)) { Foot(m, Color.White) }
                                 } }
                         }
-                        Row(Modifier.align(Alignment.End)) { Foot(m, fg) }
+                        if (m.kind != "i" && m.kind != "l" && m.kind != "g") Row(Modifier.align(Alignment.End)) { Foot(m, fg) }
                     }
                 }
             }
@@ -133,7 +143,7 @@ val RED = Color(0xFFFF4D4D)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable fun ChatScreen(st: Store, P: Pal, n: String, back: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val ls = rememberLazyListState(); val clip = LocalClipboardManager.current
     val msgs = st.chats[n]!!
@@ -144,6 +154,10 @@ val RED = Color(0xFFFF4D4D)
     var vmode by remember { mutableStateOf(false) }; var hint by remember { mutableStateOf(false) }; var emoji by remember { mutableStateOf(false) }
     LaunchedEffect(hint) { if (hint) { delay(2200); hint = false } }
     val sel = remember { mutableStateListOf<Long>() }; val selMode = sel.isNotEmpty()
+    val pos = remember { mutableMapOf<Long, Float>() }; var menuY by remember { mutableStateOf(0f) }; var atab by remember { mutableStateOf(0) }
+    var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+    val kb = LocalSoftwareKeyboardController.current; val ime = WindowInsets.isImeVisible
+    LaunchedEffect(ime) { if (ime) emoji = false }
     fun add(k: String, t: String, fw: Boolean = false, to: String = n, mine: Boolean = true, rp: Long = 0) {
         st.put(to, st.chats[to]!! + Msg(System.nanoTime(), mine, t, System.currentTimeMillis(), rp, kind = k, fwd = fw))
     }
@@ -157,6 +171,14 @@ val RED = Color(0xFFFF4D4D)
                 if (pk == "a") { st.ava[n] = f.path; st.save() } else { add("i", f.path); Snd.send() } }
         }
     }
+    val multi = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { us: List<Uri> ->
+        val ps = us.map { u -> val f = File(ctx.filesDir, "img${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; f.path }
+        if (ps.size == 1) add("i", ps[0]) else if (ps.size > 1) add("g", ps.joinToString("|")); if (ps.isNotEmpty()) Snd.send()
+    }
+    val cam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { b: android.graphics.Bitmap? ->
+        if (b != null) { val f = File(ctx.filesDir, "cam${System.nanoTime()}"); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }; add("i", f.path); Snd.send() }
+    }
+    fun locGo() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) shareLoc() else perm.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
     fun send() {
         val e = editing
         if (e != null) upd(e) { it.copy(text = input.trim(), edited = true) } else add("t", input.trim(), rp = replyTo?.id ?: 0)
@@ -167,8 +189,9 @@ val RED = Color(0xFFFF4D4D)
     LaunchedEffect(msgs.size, typing) { if (msgs.isNotEmpty()) ls.animateScrollToItem(msgs.size) }
     BackHandler(menu != null || selMode || prof || photo) { menu = null; sel.clear(); prof = false; photo = false }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(P.a, P.b)))) {
-        Backdrop(wall(st.theme, st.dark), if (st.dark) .5f else .85f, Modifier.fillMaxSize())
-        Column(Modifier.fillMaxSize().blur(if (menu != null || photo) 14.dp else 0.dp).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        CtImg(curCT(st), if (st.dark) .55f else .9f, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(P.a.copy(.6f), Color.Transparent))))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             AnimatedContent(selMode, label = "top") { sm ->
                 if (sm) Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ sel.clear() }) { Icon(Icons.Default.Close, null, tint = P.ink) }
@@ -176,13 +199,17 @@ val RED = Color(0xFFFF4D4D)
                     IconButton({ clip.setText(AnnotatedString(msgs.filter { it.id in sel && it.kind == "t" }.joinToString("\n") { it.text })); sel.clear() }) { Icon(Icons.Default.ContentCopy, null, tint = P.ink) }
                     IconButton({ fwd = msgs.filter { it.id in sel }; sel.clear() }) { Icon(Icons.Default.Forward, null, tint = P.ink) }
                     IconButton({ val ids = sel.toList(); st.put(n, msgs.filter { it.id !in ids }); sel.clear() }) { Icon(Icons.Default.Delete, null, tint = RED) }
-                } else Row(Modifier.padding(12.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }.glass(P, 28.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(back) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
-                    Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 42.dp) }
-                    Column(Modifier.weight(1f).clickable { prof = true }.padding(start = 10.dp)) { Wave(st.nick[n] ?: n, P.ink, 18); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 12.sp) }
-                    IconButton({ add("c", "Video call · Not answered"); Snd.send() }) { Icon(Icons.Default.Videocam, null, tint = P.ink) }
-                    IconButton({ add("c", "Audio call · Not answered"); Snd.send() }) { Icon(Icons.Default.Call, null, tint = P.ink) }
-                    IconButton({ prof = true }) { Icon(Icons.Default.MoreVert, null, tint = P.ink) }
+                } else Row(Modifier.padding(10.dp, 8.dp).fillMaxWidth().pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -20) prof = true } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(P.a.copy(.93f)).clickable { back() }, Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = P.ink) }
+                    Row(Modifier.weight(1f).clip(CircleShape).background(P.a.copy(.93f)).clickable { prof = true }.padding(5.dp, 5.dp, 12.dp, 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.clickable { Snd.pop(); photo = true }) { Ava(st, P, n, 38.dp) }
+                        Column(Modifier.padding(start = 8.dp)) { Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1); Text(if (typing) "typing..." else "online", color = P.acc, fontSize = 11.sp) }
+                    }
+                    Row(Modifier.clip(CircleShape).background(P.a.copy(.93f))) {
+                        IconButton({ add("c", "Video call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Videocam, null, tint = P.ink) }
+                        IconButton({ add("c", "Audio call · Not answered"); Snd.send() }, Modifier.size(40.dp)) { Icon(Icons.Default.Call, null, tint = P.ink) }
+                        IconButton({ prof = true }, Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, null, tint = P.ink) }
+                    }
                 }
             }
             LazyColumn(Modifier.weight(1f), state = ls, contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,8 +221,8 @@ val RED = Color(0xFFFF4D4D)
                             Box(Modifier.padding(start = 10.dp).size(24.dp).clip(CircleShape).border(2.dp, P.ink.copy(.6f), CircleShape).background(if (on) P.acc else Color.Transparent), Alignment.Center) {
                                 if (on) Icon(Icons.Default.Check, null, tint = P.a, modifier = Modifier.size(16.dp)) }
                         }
-                        Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menu = m } }, { Snd.pop(); if (!on) sel.add(m.id) })
+                        Box(Modifier.weight(1f).padding(horizontal = 12.dp).onGloballyPositioned { pos[m.id] = it.positionInRoot().y + it.size.height }) {
+                            Bubble(m, P, msgs, { if (selMode) toggle() else if (m.kind == "l" && !m.unsent) mapMsg = m else { Snd.pop(); menuY = pos[m.id] ?: 600f; menu = m } }, { Snd.pop(); if (!on) sel.add(m.id) }) { l, i -> if (selMode) toggle() else viewer = l to i }
                         }
                     }
                 }
@@ -204,18 +231,25 @@ val RED = Color(0xFFFF4D4D)
                     repeat(3) { i -> val y by t.animateFloat(0f, -8f, infiniteRepeatable(tween(400, i * 120), RepeatMode.Reverse), label = "y")
                         Box(Modifier.offset(y = y.dp).size(8.dp).clip(CircleShape).background(P.ink.copy(.6f))) } } }
             }
-            AnimatedVisibility(emoji && !selMode, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                val em = listOf("😀","😁","😂","🤣","😊","😍","😘","😎","🤔","😢","😭","😡","👍","👎","👏","🙏","💪","🔥","❤","💔","🎉","✨","🌹","🌙","⭐","🍕","☕","🎂","🎁","📞","😴","🥰").chunked(8)
-                LazyColumn(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(180.dp).glass(P, 26.dp).padding(8.dp)) {
-                    items(em) { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { r.forEach { e -> Text(e, fontSize = 28.sp, modifier = Modifier.clip(CircleShape).clickable { input += e; Snd.pop() }.padding(6.dp)) } } }
-                }
-            }
             AnimatedVisibility(attach && !selMode, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().glass(P, 26.dp).padding(14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf(tri(Icons.Default.Image, "Gallery") { pk = "i"; picker.launch("image/*") }, tri(Icons.Default.AttachFile, "File") { pk = "f"; picker.launch("*/*") },
-                        tri(Icons.Default.LocationOn, "Location") { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) shareLoc() else perm.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
-                    ).forEach { t -> Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { attach = false; Snd.pop(); t.third() }.padding(14.dp, 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(t.first, null, tint = P.acc, modifier = Modifier.size(30.dp)); Text(t.second, color = P.ink, fontSize = 12.sp) } }
+                Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(P.a.copy(.97f)).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(28.dp)).padding(10.dp)) {
+                    AnimatedContent(atab, label = "at") { t ->
+                        Column {
+                            when (t) {
+                                0 -> SheetRow(Icons.Default.Image, "Gallery", "Send a photo from your gallery", P) { attach = false; pk = "i"; multi.launch("image/*") }
+                                1 -> SheetRow(Icons.Default.AttachFile, "Files", "Browse your file system", P) { attach = false; pk = "f"; picker.launch("*/*") }
+                                2 -> SheetRow(Icons.Default.PhotoCamera, "Camera", "Take a photo and send it", P) { attach = false; cam.launch(null) }
+                                else -> { SheetRow(Icons.Default.LocationOn, "Send my location", "Share where you are right now", P) { attach = false; locGo() }
+                                    SheetRow(Icons.Default.MyLocation, "Share live location", "Receiver can open the full map", P) { attach = false; locGo() } }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(CircleShape).background(P.ink.copy(.06f)).padding(4.dp)) {
+                        listOf(Icons.Default.Image to "Gallery", Icons.Default.AttachFile to "File", Icons.Default.PhotoCamera to "Camera", Icons.Default.LocationOn to "Location").forEachIndexed { i, t ->
+                            Column(Modifier.weight(1f).clip(CircleShape).background(if (atab == i) P.a else Color.Transparent).clickable { Snd.pop(); atab = i }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(t.first, null, tint = if (atab == i) P.acc else P.ink.copy(.6f)); Text(t.second, fontSize = 11.sp, color = if (atab == i) P.acc else P.ink.copy(.6f)) }
+                        }
+                    }
                 }
             }
             if (selMode) Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -232,24 +266,43 @@ val RED = Color(0xFFFF4D4D)
                 Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.weight(1f).glass(P, 28.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val es by animateFloatAsState(if (emoji) 1.25f else 1f, spring(.4f), label = "es")
-                        IconButton({ emoji = !emoji; attach = false; Snd.pop() }) { Icon(Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
+                        IconButton({ emoji = !emoji; attach = false; Snd.pop(); if (emoji) kb?.hide() else kb?.show() }) { Icon(if (emoji) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if (emoji) P.acc else P.ink.copy(.7f), modifier = Modifier.scale(es)) }
                         BasicTextField(input, { input = it }, Modifier.weight(1f).padding(vertical = 10.dp), textStyle = TextStyle(color = P.ink, fontSize = 16.sp), cursorBrush = SolidColor(P.acc),
                             decorationBox = { f -> if (input.isEmpty()) Text("Message", color = P.ink.copy(.4f)); f() })
                         val rot by animateFloatAsState(if (attach) -45f else 0f, spring(), label = "r")
-                        IconButton({ attach = !attach }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) }
+                        IconButton({ attach = !attach; emoji = false; kb?.hide() }) { Icon(Icons.Default.AttachFile, null, tint = P.ink.copy(.7f), modifier = Modifier.rotate(rot)) }
                     }
                     Box(Modifier.size(52.dp).clip(CircleShape).background(P.acc).combinedClickable(onClick = { if (input.isNotBlank()) send() else { vmode = !vmode; hint = true; Snd.pop() } },
                         onLongClick = { if (input.isBlank()) { add("f", if (vmode) "Video message · 0:05" else "Voice message · 0:05"); Snd.send() } }), Alignment.Center) {
+                        val rr by animateFloatAsState(if (input.isNotBlank()) -35f else 0f, spring(.3f, 200f), label = "rr")
                         AnimatedContent(if (input.isNotBlank()) 0 else if (vmode) 2 else 1, transitionSpec = { (scaleIn(spring(.5f)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) }, label = "act") { k ->
-                            Icon(when (k) { 0 -> Icons.Default.Send; 2 -> Icons.Default.Videocam; else -> Icons.Default.Mic }, null, tint = P.a) }
+                            Icon(when (k) { 0 -> Icons.Default.Send; 2 -> Icons.Default.Videocam; else -> Icons.Default.Mic }, null, tint = P.a, modifier = Modifier.rotate(rr)) }
+                    }
+                }
+            }
+            AnimatedVisibility(emoji && !selMode, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                val em = listOf("😂","😘","❤","😍","😊","😁","👍","😭","☺","😔","😄","💋","😒","😳","😜","🙈","😉","😃","😢","😝","😡","😱","😏","😞","😅","😚","🙉","😀","😌","😆","😋","👌","😤","😐","👎","💀","🤖","😮","😪","🎃","🥹","🙁","🧑‍🍳","📒","😴","🥰","😎","🤔","🙏","💪","🔥","👏","🎉","✨","🌹","🌙","⭐","🍕","☕","🎂","🎁","📞","🤣","😇","🥳","😬").chunked(8)
+                Column(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(24.dp, 24.dp, 0.dp, 0.dp)).background(P.a.copy(.97f)).padding(top = 12.dp)) {
+                    Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(CircleShape).background(P.ink.copy(.07f)).padding(14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Search, null, tint = P.ink.copy(.5f)); Spacer(Modifier.width(10.dp)); Text("Search", color = P.ink.copy(.45f)) }
+                    LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) { items(em) { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        r.forEach { e -> Text(e, fontSize = 30.sp, modifier = Modifier.clip(CircleShape).clickable { input += e; Snd.pop() }.padding(6.dp)) } } } }
+                    Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        Row(Modifier.clip(CircleShape).background(P.ink.copy(.07f)).padding(4.dp)) { listOf("Emoji", "GIFs", "Stickers").forEachIndexed { i, t ->
+                            Text(t, color = P.ink.copy(if (i == 0) 1f else .5f), fontWeight = FontWeight.Medium, modifier = Modifier.clip(CircleShape).background(if (i == 0) P.a else Color.Transparent).padding(14.dp, 8.dp)) } }
+                        Box(Modifier.weight(1f), Alignment.CenterEnd) { Icon(Icons.Default.Backspace, null, tint = P.ink, modifier = Modifier.size(42.dp).clip(CircleShape).clickable { if (input.isNotEmpty()) input = input.substring(0, input.offsetByCodePoints(input.length, -1)) }.padding(9.dp)) }
                     }
                 }
             }
         }
         AnimatedVisibility(menu != null, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(.35f)).clickable { menu = null }, Alignment.Center) {
-                val m = menu ?: return@Box
-                Column(Modifier.width(250.dp).pop().glass(P, 26.dp).clickable(enabled = false) {}) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(.3f)).clickable { menu = null }) {
+                val m = menu ?: return@BoxWithConstraints
+                val hPx = with(LocalDensity.current) { maxHeight.toPx() }; val mH = with(LocalDensity.current) { 300.dp.toPx() }
+                val y = (menuY + 8f).coerceAtMost(hPx - mH - 40f).coerceAtLeast(100f)
+                Column(Modifier.align(if (m.mine) Alignment.TopEnd else Alignment.TopStart).offset { IntOffset(0, y.toInt()) }.padding(horizontal = 14.dp).width(220.dp).pop()
+                    .clip(RoundedCornerShape(18.dp)).background(P.a.copy(.97f)).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(18.dp)).clickable(enabled = false) {}) {
                     MenuItem(Icons.Default.Reply, "Reply", P) { replyTo = m; editing = null; menu = null }
                     if (m.kind == "t") MenuItem(Icons.Default.ContentCopy, "Copy", P) { clip.setText(AnnotatedString(m.text)); menu = null }
                     MenuItem(Icons.Default.Forward, "Forward", P) { fwd = listOf(m); menu = null }
@@ -281,8 +334,43 @@ val RED = Color(0xFFFF4D4D)
                     }
                 }
             } }
+        viewer?.let { (ps, i0) -> Dialog({ viewer = null }, DialogProperties(usePlatformDefaultWidth = false)) {
+            val pst = rememberPagerState(i0) { ps.size }
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                HorizontalPager(pst) { i -> val b = remember(ps[i]) { runCatching { BitmapFactory.decodeFile(ps[i], BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() }
+                    if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                Row(Modifier.statusBarsPadding().padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(.15f)).clickable { viewer = null }, Alignment.Center) { Icon(Icons.Default.Close, null, tint = Color.White) }
+                    Spacer(Modifier.weight(1f)); Text("${pst.currentPage + 1} / ${ps.size}", color = Color.White, fontSize = 16.sp); Spacer(Modifier.weight(1f)); Spacer(Modifier.size(44.dp))
+                }
+            } } }
         AnimatedVisibility(prof, enter = slideInVertically(spring(.8f, 300f)) { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             ContactProfile(st, P, n, msgs, { pk = "a"; picker.launch("image/*") }, { v -> add("c", if (v) "Video call · Not answered" else "Audio call · Not answered"); Snd.send() }) { prof = false }
         }
+    }
+}
+
+fun emojiOnly(m: Msg) = m.kind == "t" && m.text.isNotBlank() && m.text.trim().length <= 16 &&
+    m.text.trim().codePoints().allMatch { it >= 0x1F000 || it in 0x2600..0x27BF || it == 0x200D || it == 0xFE0F || it in 0x2B00..0x2BFF }
+
+@Composable fun SheetRow(ic: ImageVector, t: String, s: String, P: Pal, go: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { Snd.pop(); go() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(P.acc), Alignment.Center) { Icon(ic, null, tint = P.a) }
+        Spacer(Modifier.width(14.dp)); Column { Text(t, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(s, color = P.ink.copy(.55f), fontSize = 13.sp) }
+    }
+}
+
+@Composable fun Thumb(path: String) {
+    val b = remember(path) { runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
+    if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable fun Album(ps: List<String>, onLong: () -> Unit, open: (Int) -> Unit) {
+    val rows = if (ps.size == 3) listOf(listOf(0), listOf(1, 2)) else (0 until minOf(ps.size, 4)).toList().chunked(2)
+    Column(Modifier.width(240.dp).clip(RoundedCornerShape(Cfg.co.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        rows.forEach { r -> Row(Modifier.fillMaxWidth().height(if (r.size == 1) 160.dp else 119.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            r.forEach { i -> Box(Modifier.weight(1f).fillMaxHeight().combinedClickable(onClick = { open(i) }, onLongClick = onLong)) {
+                Thumb(ps[i]); if (i == 3 && ps.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(.5f)), Alignment.Center) { Text("+${ps.size - 4}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) } } } } }
     }
 }

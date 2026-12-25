@@ -69,8 +69,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
 @Composable fun PhotoPreview(st: Store, P: Pal, n: String, chat: () -> Unit, close: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f)).clickable { close() }, Alignment.Center) {
-        Column(Modifier.width(280.dp).pop().clip(RoundedCornerShape(22.dp)).background(P.a).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f)).clickable { close() }, Alignment.TopCenter) {
+        Column(Modifier.padding(top = 150.dp).width(280.dp).pop().clip(RoundedCornerShape(22.dp)).background(P.a).clickable(enabled = false) {}) {
             Box {
                 Box(Modifier.clickable { chat() }) { Ava(st, P, n, 280.dp, RectangleShape) }
                 Text(st.nick[n] ?: n, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
@@ -87,30 +87,41 @@ import androidx.compose.foundation.verticalScroll
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun Inbox(st: Store, P: Pal, go: (String) -> Unit) {
-    var prev by remember { mutableStateOf<String?>(null) }
-    val order = names.sortedByDescending { st.chats[it]!!.lastOrNull()?.ts ?: 0 }
+    var prev by remember { mutableStateOf<String?>(null) }; var q by remember { mutableStateOf("") }
+    val order = names.filter { (st.nick[it] ?: it).contains(q, true) }.sortedByDescending { st.chats[it]!!.lastOrNull()?.ts ?: 0 }
     Box(Modifier.fillMaxSize().background(P.a)) {
-        Backdrop(if (st.dark) R.drawable.w_wa_dark else R.drawable.w_cream, if (st.dark) .55f else 1f, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().blur(if (prev != null) 14.dp else 0.dp)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp, 120.dp, 0.dp, 140.dp)) {
-                items(order, key = { it }) { n ->
-                    val last = st.chats[n]!!.lastOrNull()
-                    Row(Modifier.animateItemPlacement().pop(order.indexOf(n)).fillMaxWidth().background(P.a.copy(.55f)).clickable { go(n) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clickable { Snd.pop(); prev = n }) { Ava(st, P, n, 56.dp) }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(st.nick[n] ?: n, color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (last?.mine == true && !last.unsent) { Icon(Icons.Default.DoneAll, null, tint = P.acc.copy(.8f), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
-                                Text(if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
-                                    color = P.ink.copy(.6f), fontSize = 14.sp, maxLines = 1)
-                            }
-                        }
-                        if (last != null) Text(hm(last.ts), color = P.ink.copy(.5f), fontSize = 12.sp)
+        Backdrop(if (st.dark) R.drawable.w_wa_dark else R.drawable.w_cream, if (st.dark) .4f else .6f, Modifier.fillMaxSize())
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+            item {
+                Column(Modifier.background(P.a).statusBarsPadding().padding(22.dp, 22.dp, 22.dp, 14.dp)) {
+                    Text("Inbox", color = P.ink, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth().clip(CircleShape).background(P.ink.copy(.07f)).padding(18.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Search, null, tint = P.ink.copy(.5f)); Spacer(Modifier.width(12.dp))
+                        BasicTextField(q, { q = it }, Modifier.weight(1f), textStyle = TextStyle(color = P.ink, fontSize = 18.sp), cursorBrush = SolidColor(P.acc),
+                            decorationBox = { f -> if (q.isEmpty()) Text("Search chats", color = P.ink.copy(.45f), fontSize = 18.sp); f() })
                     }
                 }
             }
-            Box(Modifier.align(Alignment.TopCenter).padding(14.dp).statusBarsPadding().fillMaxWidth().glass(P, 28.dp).padding(20.dp, 14.dp)) { Wave("Inbox", P.ink, 30) }
+            items(order, key = { it }) { n ->
+                val last = st.chats[n]!!.lastOrNull(); val un = st.chats[n]!!.count { !it.mine && it.ts > (st.seen[n] ?: 0L) }
+                Column(Modifier.animateItemPlacement().background(P.a)) {
+                    Row(Modifier.fillMaxWidth().clickable { go(n) }.padding(18.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.clickable { Snd.pop(); prev = n }) { Ava(st, P, n, 62.dp) }
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text((st.nick[n] ?: n) + if (n == "Amrit") " (You)" else "", color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, maxLines = 1)
+                            Text(if (last == null) "No messages" else if (last.unsent) "message unsent" else when (last.kind) { "i" -> "Photo"; "g" -> "Photos"; "f" -> "File"; "l" -> "Location"; "c" -> "Call"; else -> last.text },
+                                color = P.ink.copy(.55f), fontSize = 17.sp, maxLines = if (Cfg.l3) 2 else 1)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (last != null) Text(hm(last.ts), color = P.ink.copy(.5f), fontSize = 14.sp)
+                            if (un > 0) Box(Modifier.padding(top = 6.dp).size(26.dp).clip(CircleShape).background(c(0x00A884)), Alignment.Center) { Text("$un", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(P.ink.copy(.1f)))
+                }
+            }
         }
         if (prev != null) PhotoPreview(st, P, prev!!, { val n = prev!!; prev = null; go(n) }) { prev = null }
     }

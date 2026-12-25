@@ -96,8 +96,14 @@ class Store(val ctx: Context) {
     val chats = mutableStateMapOf<String, List<Msg>>()
     val nick = mutableStateMapOf<String, String>()
     val ava = mutableStateMapOf<String, String>()
+    val seen = mutableStateMapOf<String, Long>()
+    val posts = mutableStateListOf<String>()
     var theme by mutableStateOf(p.getInt("t", 0))
     var dark by mutableStateOf(p.getBoolean("d", true))
+    var selD by mutableStateOf(p.getString("selD", "r:0")!!); var selL by mutableStateOf(p.getString("selL", "r:0")!!)
+    val customD = mutableStateListOf<String>(); val customL = mutableStateListOf<String>()
+    fun sel() = if (dark) selD else selL
+    fun setSel(k: String) { if (dark) selD = k else selL = k; save() }
     var meName by mutableStateOf(p.getString("mn", "Amrit Raj")!!)
     var meBio by mutableStateOf(p.getString("mb", "Arete | Beyond")!!)
     var meUser by mutableStateOf(p.getString("mu", "@amritbhradwaj")!!)
@@ -120,20 +126,22 @@ class Store(val ctx: Context) {
             else -> listOf(m(1, false, "Hlo"), m(2, true, "hii"))
         }
     }
-    init { ava["me"] = p.getString("ame", "")!! }
+    init { ava["me"] = p.getString("ame", "")!!; p.getString("posts", "")!!.split("|").filter { it.isNotEmpty() }.forEach { posts.add(it) }
+        p.getString("cd", "")!!.split("|").filter { it.isNotEmpty() }.forEach { customD.add(it) }; p.getString("cl", "")!!.split("|").filter { it.isNotEmpty() }.forEach { customL.add(it) }
+        Cfg.ts = p.getFloat("ts", 16f); Cfg.co = p.getFloat("co", 20f); Cfg.l3 = p.getBoolean("l3", false) }
     fun put(n: String, l: List<Msg>) { chats[n] = l; save() }
     fun save() {
         val j = JSONObject()
         chats.forEach { (k, v) -> j.put(k, JSONArray().also { a -> v.forEach { m ->
             a.put(JSONObject().put("i", m.id).put("m", m.mine).put("t", m.text).put("s", m.ts).put("r", m.reply).put("e", m.edited).put("u", m.unsent).put("k", m.kind).put("f", m.fwd)) } }) }
         val e = p.edit().putString("c", j.toString()).putInt("t", theme).putBoolean("d", dark)
-        names.forEach { e.putString("n$it", nick[it]); e.putString("a$it", ava[it]) }; e.putString("ame", ava["me"]); e.putString("mn", meName); e.putString("mb", meBio); e.putString("mu", meUser)
+        names.forEach { e.putString("n$it", nick[it]); e.putString("a$it", ava[it]) }; e.putString("ame", ava["me"]); e.putString("posts", posts.joinToString("|")); e.putString("cd", customD.joinToString("|")); e.putString("cl", customL.joinToString("|")); e.putString("selD", selD); e.putString("selL", selL); e.putFloat("ts", Cfg.ts); e.putFloat("co", Cfg.co); e.putBoolean("l3", Cfg.l3); e.putString("mn", meName); e.putString("mb", meBio); e.putString("mu", meUser)
         e.apply()
     }
 }
 
-fun Modifier.glass(P: Pal, r: Dp = 24.dp) = this.clip(RoundedCornerShape(r)).background(P.a.copy(.72f))
-    .background(Brush.verticalGradient(listOf(P.ink.copy(.14f), P.ink.copy(.05f)))).border(1.dp, P.ink.copy(.16f), RoundedCornerShape(r))
+fun Modifier.glass(P: Pal, r: Dp = 24.dp) = this.clip(RoundedCornerShape(r)).background(P.a.copy(.9f))
+    .background(Brush.verticalGradient(listOf(P.ink.copy(.06f), P.ink.copy(.02f)))).border(1.dp, P.ink.copy(.08f), RoundedCornerShape(r))
 
 fun Modifier.pop(i: Int = 0) = composed {
     val a = remember { Animatable(0f) }
@@ -151,11 +159,14 @@ fun Modifier.pop(i: Int = 0) = composed {
 }
 
 @Composable fun Ava(st: Store, P: Pal, n: String, sz: Dp, sh: Shape = CircleShape, w: Dp = sz) {
-    val path = st.ava[n]
-    val bmp = remember(path) { if (path.isNullOrEmpty()) null else runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
-    Box(Modifier.size(w, sz).clip(sh).background(Brush.linearGradient(listOf(P.acc, P.ink.copy(.5f)))), Alignment.Center) {
+    val path = st.ava[n].takeUnless { it.isNullOrEmpty() } ?: if (n == "Amrit") st.ava["me"] else null
+    val ss = if (sz.value >= 200) 2 else 4
+    val bmp = remember(path) { if (path.isNullOrEmpty()) null else runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = ss })?.asImageBitmap() }.getOrNull() }
+    val bg = when (n) { "Telegram" -> c(0x229ED9); "Amrit" -> c(0xE5A00D); "Saved" -> c(0x111111); "Radhe" -> c(0x8E44AD); else -> P.acc }
+    Box(Modifier.size(w, sz).clip(sh).background(bg), Alignment.Center) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(n.take(1), color = P.a, fontWeight = FontWeight.Bold, fontSize = (sz.value / 2.2f).sp)
+        else if (n == "Saved") Icon(Icons.Default.BookmarkBorder, null, tint = Color.White, modifier = Modifier.size(sz / 2))
+        else Text((if (n == "me") st.meName else n).take(1), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (sz.value / 2.2f).sp)
     }
 }
 
@@ -228,3 +239,29 @@ fun openUrl(ctx: Context, u: String) { runCatching { ctx.startActivity(Intent(In
     }, modifier = m)
 }
 fun tri(a: ImageVector, b: String, c: () -> Unit) = Triple(a, b, c)
+
+object Cfg { var ts by mutableStateOf(16f); var co by mutableStateOf(20f); var l3 by mutableStateOf(false) }
+
+class CT(val name: String, val res: Int, val me: Color, val acc: Color, val path: String? = null)
+val DARK_T = listOf(
+    CT("Monochrome", R.drawable.w_game, c(0xE8E8E8), c(0xE8E8E8)), CT("WhatsApp", R.drawable.w_wa_dark, c(0x005C4B), c(0x25D366)),
+    CT("Neon", R.drawable.w_neon, c(0x0E7490), c(0x22D3EE)), CT("Aqua", R.drawable.w_aqua, c(0x0D9488), c(0x2DD4BF)),
+    CT("Pumpkin", R.drawable.w_orange, c(0xC2410C), c(0xFF8A3D)), CT("Stray", R.drawable.w_kids, c(0x6D28D9), c(0xA78BFA)),
+    CT("Emoji", R.drawable.w_t1, c(0x2B5278), c(0x5EB5F7)), CT("Arcade", R.drawable.w_t2, c(0x7C3AED), c(0xC4B5FD)),
+    CT("Cats", R.drawable.w_t3, c(0x374151), c(0x9CA3AF)), CT("History", R.drawable.w_t4, c(0x4B5563), c(0xD1D5DB)),
+    CT("Chat", R.drawable.w_t7, c(0x1F6F54), c(0x34D399)), CT("Beach", R.drawable.w_t8, c(0x0B6E99), c(0x38BDF8)))
+val LIGHT_T = listOf(
+    CT("Cream", R.drawable.w_cream, c(0xD9FDD3), c(0x128C7E)), CT("People", R.drawable.w_people, c(0xC6E3FF), c(0x3390EC)),
+    CT("Space", R.drawable.w_t5, c(0xB8F0D6), c(0x0F766E)), CT("Quest", R.drawable.w_t6, c(0xD7EBD0), c(0x4D7C0F)),
+    CT("Orange", R.drawable.w_t9, c(0xFFDDA6), c(0xE07B00)))
+fun curCT(st: Store): CT {
+    val k = st.sel(); val l = if (st.dark) DARK_T else LIGHT_T
+    return if (k.startsWith("f:")) CT("Custom", 0, if (st.dark) c(0x2B5278) else c(0xD2E8FF), c(0x3390EC), k.substring(2)) else l[(k.substring(2).toIntOrNull() ?: 0).coerceIn(0, l.size - 1)]
+}
+fun cpal(t: CT, d: Boolean): Pal { val mi = if (t.me.luminance() > .5f) Color.Black else Color.White
+    return if (d) Pal(c(0x15181C), c(0x0E1013), t.me, mi, c(0x232A31), Color.White, t.acc) else Pal(Color.White, c(0xF1F3F5), t.me, mi, Color.White, Color.Black, t.acc) }
+@Composable fun CtImg(ct: CT, alpha: Float, m: Modifier, ss: Int = 2) {
+    if (ct.path != null) { val b = remember(ct.path) { runCatching { BitmapFactory.decodeFile(ct.path, BitmapFactory.Options().apply { inSampleSize = ss })?.asImageBitmap() }.getOrNull() }
+        if (b != null) Image(b, null, m, contentScale = ContentScale.Crop, alpha = alpha) }
+    else Image(painterResource(ct.res), null, m, contentScale = ContentScale.Crop, alpha = alpha)
+}

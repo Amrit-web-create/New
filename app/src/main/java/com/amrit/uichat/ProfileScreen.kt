@@ -66,6 +66,7 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 
 @Composable fun ProfileScreen(st: Store, P: Pal, themes: () -> Unit) {
@@ -74,6 +75,10 @@ import androidx.compose.foundation.verticalScroll
         if (u != null) { val f = File(ctx.filesDir, "me${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; st.ava["me"] = f.path; st.save() }
     }
     val tf = TextStyle(color = P.ink, fontSize = 17.sp)
+    var showPost by remember { mutableStateOf(false) }; var pkind by remember { mutableStateOf("i") }
+    val postPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u: Uri? ->
+        if (u != null) { val f = File(ctx.filesDir, "post${System.nanoTime()}"); ctx.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }; st.posts.add("$pkind:${f.path}"); st.save() }
+    }
     Box(Modifier.fillMaxSize().background(P.a)) {
         Backdrop(if (st.dark) R.drawable.w_wa_dark else R.drawable.w_cream, if (st.dark) .4f else .9f, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
@@ -87,7 +92,7 @@ import androidx.compose.foundation.verticalScroll
                 }
             }
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { Snd.pop(); pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }, tri(Icons.Default.Palette, "Themes") { Snd.pop(); themes() }).forEachIndexed { i, t ->
+                listOf(tri(Icons.Default.PhotoCamera, "Set Photo") { Snd.pop(); pick.launch("image/*") }, tri(Icons.Default.Edit, if (edit) "Done" else "Edit Info") { edit = !edit; st.save() }, tri(Icons.Default.AddAPhoto, "Add Post") { Snd.pop(); showPost = true }, tri(Icons.Default.Settings, "Settings") { Snd.pop(); themes() }).forEachIndexed { i, t ->
                     Column(Modifier.weight(1f).pop(i + 1).glass(P, 20.dp).clickable { t.third() }.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(t.first, null, tint = P.ink); Text(t.second, color = P.ink, fontSize = 13.sp)
                     }
@@ -96,11 +101,16 @@ import androidx.compose.foundation.verticalScroll
             Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().pop(4).glass(P, 22.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column { BasicTextField(st.meBio, { st.meBio = it; st.save() }, textStyle = tf, enabled = edit, cursorBrush = SolidColor(P.acc)); Text("Bio", color = P.ink.copy(.5f), fontSize = 13.sp) }
                 Column { BasicTextField(st.meUser, { st.meUser = it; st.save() }, textStyle = tf, enabled = edit, cursorBrush = SolidColor(P.acc)); Text("Username", color = P.ink.copy(.5f), fontSize = 13.sp) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Dark mode", Modifier.weight(1f), color = P.ink, fontSize = 17.sp)
-                    Switch(st.dark, { Snd.pop(); st.dark = it; st.save() })
-                }
+                Text("Posts", color = P.ink.copy(.5f), fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { st.posts.forEach { pst ->
+                    val kind = pst.substringBefore(":"); val path = pst.substringAfter(":")
+                    val b = remember(path) { if (kind != "i") null else runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }.getOrNull() }
+                    Box(Modifier.size(100.dp).clip(RoundedCornerShape(14.dp)).background(P.ink.copy(.08f)), Alignment.Center) {
+                        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Default.PlayArrow, null, tint = P.ink, modifier = Modifier.size(36.dp)) } } }
             }
         }
+        if (showPost) AlertDialog({ showPost = false }, confirmButton = {}, containerColor = P.a, title = { Text("Create post", color = P.ink) }, text = { Column {
+            TextButton({ pkind = "i"; showPost = false; postPick.launch("image/*") }) { Text("Photo", color = P.acc, fontSize = 17.sp) }
+            TextButton({ pkind = "v"; showPost = false; postPick.launch("video/*") }) { Text("Video", color = P.acc, fontSize = 17.sp) } } })
     }
 }
